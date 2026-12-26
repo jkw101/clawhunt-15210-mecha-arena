@@ -55,13 +55,20 @@ const MUTANTS = [
     description: 'Leak previous match HP and round score across resetMatch / rematch',
     file: 'combatCore.ts',
     apply(src) {
-      const target = 'p1RoundsWon: 0,';
-      if (!src.includes(target)) {
-        throw new Error(`M4 target anchor not found: ${target}`);
+      const fnAnchor = 'export function resetMatch(state: MatchState, skipToFighting = false): MatchState {';
+      const idx = src.indexOf(fnAnchor);
+      if (idx === -1) {
+        throw new Error(`M4 target anchor not found: ${fnAnchor}`);
       }
-      return src
+      const head = src.slice(0, idx);
+      const tail = src
+        .slice(idx)
         .replace('p1RoundsWon: 0,', 'p1RoundsWon: state.p1RoundsWon, /* MUTANT_M4 */')
-        .replace("p1: createFighterState('P1'),", 'p1: { ...state.p1 }, /* MUTANT_M4_HP */');
+        .replace(
+          "p1: createFighterState('P1'),",
+          "p1: { ...createFighterState('P1'), hp: state.p1.hp }, /* MUTANT_M4_HP */"
+        );
+      return head + tail;
     },
   },
 ];
