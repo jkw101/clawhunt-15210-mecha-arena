@@ -1,0 +1,23 @@
+{
+  "name": "mecha-arena-verifier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Independent 60Hz deterministic Vitest verifier, anti-cheat mutation runner & hygiene auditor for Mecha Arena",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.18.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "test:starter": "node ./scripts/run-verifier.mjs --target starter",
+    "test:solution": "node ./scripts/run-verifier.mjs --target solution",
+    "test:mutations": "node ./scripts/run-mutations.mjs",
+    "check:hygiene": "node ./scripts/check-hygiene.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "5.8.2",
+    "vitest": "3.0.9"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "mecha-arena-starter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mecha Arena — Three.js 2.5D Side-Scrolling Fighter Benchmark (Starter Scaffold)",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.18.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.172.0",
+    "typescript": "5.8.2",
+    "vite": "6.2.0"
+  }
+}

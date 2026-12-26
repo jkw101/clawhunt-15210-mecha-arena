@@ -1,0 +1,1852 @@
+diff --git a/starter/src/audio/synthAudio.ts b/solution/src/audio/synthAudio.ts
+index afac5d6..e48b351 100644
+--- a/starter/src/audio/synthAudio.ts
++++ b/solution/src/audio/synthAudio.ts
+@@ -1,11 +1,88 @@
+ import type { CombatEvent } from '../core/types';
+ 
+ export class SynthAudio {
++  private ctx: AudioContext | null = null;
++
+   public unlock(): void {
+-    // Starter WebAudio stub — implemented in solution/
++    try {
++      const AudioCtx =
++        window.AudioContext ||
++        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
++      if (!AudioCtx) return;
++      if (!this.ctx) {
++        this.ctx = new AudioCtx();
++      }
++      if (this.ctx.state === 'suspended') {
++        void this.ctx.resume().catch(() => undefined);
++      }
++    } catch {
++      this.ctx = null;
++    }
++  }
++
++  public playEvents(events: CombatEvent[]): void {
++    if (!this.ctx || this.ctx.state !== 'running') return;
++    for (const ev of events) {
++      try {
++        switch (ev.type) {
++          case 'PARRY':
++            this.playTone(880, 1760, 0.18, 'triangle', 0.2);
++            this.playTone(1320, 2200, 0.22, 'sine', 0.14);
++            break;
++          case 'GUARD':
++            this.playTone(320, 190, 0.09, 'square', 0.1);
++            break;
++          case 'LAUNCH':
++            this.playTone(180, 520, 0.16, 'sawtooth', 0.16);
++            break;
++          case 'HIT':
++            if (ev.move === 'special') {
++              this.playTone(140, 48, 0.28, 'sawtooth', 0.22);
++            } else if (ev.move === 'heavy') {
++              this.playTone(165, 62, 0.14, 'triangle', 0.18);
++            } else {
++              this.playTone(230, 95, 0.09, 'triangle', 0.14);
++            }
++            break;
++          case 'OVERDRIVE':
++            this.playTone(260, 980, 0.24, 'sawtooth', 0.15);
++            break;
++          case 'DASH':
++            this.playTone(420, 160, 0.08, 'sine', 0.08);
++            break;
++          case 'KO':
++            this.playTone(120, 38, 0.45, 'sawtooth', 0.24);
++            break;
++          default:
++            break;
++        }
++      } catch {
++        // Silent graceful fallback if WebAudio fails
++      }
++    }
+   }
+ 
+-  public playEvents(_events: CombatEvent[]): void {
+-    // Starter WebAudio stub
++  private playTone(
++    freqStart: number,
++    freqEnd: number,
++    durationSec: number,
++    type: OscillatorType,
++    volume: number
++  ): void {
++    if (!this.ctx) return;
++    const now = this.ctx.currentTime;
++    const osc = this.ctx.createOscillator();
++    const gain = this.ctx.createGain();
++    osc.type = type;
++    osc.frequency.setValueAtTime(freqStart, now);
++    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + durationSec);
++
++    gain.gain.setValueAtTime(volume, now);
++    gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
++
++    osc.connect(gain);
++    gain.connect(this.ctx.destination);
++    osc.start(now);
++    osc.stop(now + durationSec);
+   }
+ }
+diff --git a/starter/src/core/aiBrain.ts b/solution/src/core/aiBrain.ts
+index 17a0c7c..a392ed7 100644
+--- a/starter/src/core/aiBrain.ts
++++ b/solution/src/core/aiBrain.ts
+@@ -1,15 +1,138 @@
+-import type { AiMode, FighterId, FighterInput, MatchState } from './types';
++import { FRAME_DATA } from './frameData';
++import type { AiMode, FighterId, FighterInput, FighterState, MatchState } from './types';
++
++function backInput(self: FighterState): FighterInput {
++  return self.facing === 1 ? { left: true } : { right: true };
++}
++
++function forwardInput(self: FighterState): FighterInput {
++  return self.facing === 1 ? { right: true } : { left: true };
++}
++
++export function evaluateAiMode(state: MatchState, side: FighterId = 'P2'): AiMode {
++  if (state.phase !== 'FIGHTING' || state.paused) {
++    return 'IDLE';
++  }
++
++  const self = side === 'P1' ? state.p1 : state.p2;
++  const opp = side === 'P1' ? state.p2 : state.p1;
++  const dist = Math.abs(opp.x - self.x);
++
++  // 1. Hit-confirm combo cancel chain (Jab -> Heavy -> Special/Launcher)
++  if (self.state === 'ATTACK' && self.currentMove && self.moveHitConfirmed) {
++    const canCancel = FRAME_DATA[self.currentMove].canCancelInto;
++    if (canCancel.length > 0) {
++      return 'COMBO';
++    }
++  }
++
++  const selfActionable =
++    self.y === 0 &&
++    (self.state === 'IDLE' || self.state === 'WALK' || self.state === 'GUARD');
++
++  // 2. Overdrive Special when full meter and within lance reach
++  if (
++    selfActionable &&
++    self.meter >= FRAME_DATA.special.meterCost &&
++    dist <= FRAME_DATA.special.range - 0.15 &&
++    opp.iFrames === 0
++  ) {
++    return 'OVERDRIVE';
++  }
++
++  // 3. Defend (directional guard / timed parry) against imminent close-range attack
++  if (
++    selfActionable &&
++    opp.state === 'ATTACK' &&
++    opp.currentMove !== null &&
++    (opp.movePhase === 'STARTUP' || opp.movePhase === 'ACTIVE')
++  ) {
++    const oppSpec = FRAME_DATA[opp.currentMove];
++    if (dist <= oppSpec.range + 0.55) {
++      return 'DEFEND';
++    }
++  }
++
++  // 4. Punish staggered or whiff-recovering opponent
++  if (
++    selfActionable &&
++    dist <= FRAME_DATA.heavy.range &&
++    (opp.state === 'STAGGER' ||
++      (opp.state === 'ATTACK' && opp.movePhase === 'RECOVERY'))
++  ) {
++    return 'PUNISH';
++  }
++
++  // 5. Approach when outside neutral striking range
++  if (dist > 2.05) {
++    return 'APPROACH';
++  }
+ 
+-/**
+- * TODO(REQ-07): Evaluate deterministic AI tactical mode (APPROACH, DEFEND, PUNISH, COMBO, OVERDRIVE).
+- */
+-export function evaluateAiMode(_state: MatchState, _side: FighterId = 'P2'): AiMode {
+   return 'IDLE';
+ }
+ 
+-/**
+- * TODO(REQ-07): Produce deterministic 60Hz FighterInput for the AI opponent without Math.random().
+- */
+-export function decideAiInput(_state: MatchState, _side: FighterId = 'P2'): FighterInput {
+-  return {};
++export function decideAiInput(state: MatchState, side: FighterId = 'P2'): FighterInput {
++  const mode = evaluateAiMode(state, side);
++  const self = side === 'P1' ? state.p1 : state.p2;
++  const opp = side === 'P1' ? state.p2 : state.p1;
++  const dist = Math.abs(opp.x - self.x);
++
++  switch (mode) {
++    case 'COMBO': {
++      if (self.currentMove === 'jab') {
++        return { heavy: true };
++      }
++      if (self.currentMove === 'heavy') {
++        if (self.meter >= FRAME_DATA.special.meterCost) {
++          return { special: true };
++        }
++        return { launcher: true };
++      }
++      return {};
++    }
++
++    case 'OVERDRIVE':
++      return { special: true };
++
++    case 'DEFEND':
++      return backInput(self);
++
++    case 'PUNISH': {
++      if (dist <= FRAME_DATA.jab.range - 0.25) {
++        return { jab: true };
++      }
++      return { heavy: true };
++    }
++
++    case 'APPROACH': {
++      const fwd = forwardInput(self);
++      // Deterministic dash burst at long distance every 48 frames
++      if (dist > 5.0 && self.y === 0 && state.frame % 48 === 0) {
++        return { ...fwd, dash: true };
++      }
++      return fwd;
++    }
++
++    case 'IDLE':
++    default: {
++      if (state.phase !== 'FIGHTING' || state.paused) {
++        return {};
++      }
++      // Close-range deterministic pressure cadence leaving fair skill windows for P1
++      const phaseSlot = state.frame % 36;
++      if (phaseSlot === 0 && dist <= FRAME_DATA.jab.range) {
++        return { jab: true };
++      }
++      if (phaseSlot === 18 && dist <= FRAME_DATA.heavy.range) {
++        return { heavy: true };
++      }
++      if (phaseSlot === 28 && dist <= FRAME_DATA.launcher.range && opp.state === 'GUARD') {
++        return { launcher: true };
++      }
++      if (dist > 1.55) {
++        return forwardInput(self);
++      }
++      return {};
++    }
++  }
+ }
+diff --git a/starter/src/core/combatCore.ts b/solution/src/core/combatCore.ts
+index 27b2ecd..b429104 100644
+--- a/starter/src/core/combatCore.ts
++++ b/solution/src/core/combatCore.ts
+@@ -1,5 +1,30 @@
+-import { STAGE_CONFIG } from './frameData';
+-import type { FighterId, FighterInput, FighterState, MatchState } from './types';
++import { decideAiInput, evaluateAiMode } from './aiBrain';
++import {
++  COMBO_SCALING,
++  DASH_IFRAMES,
++  DASH_TOTAL_FRAMES,
++  FRAME_DATA,
++  GUARD_DAMAGE_MULTIPLIER,
++  HITSTOP_FRAMES,
++  INPUT_BUFFER_FRAMES,
++  PARRY_METER_BONUS,
++  PARRY_STAGGER_FRAMES,
++  PARRY_WINDOW_FRAMES,
++  round2,
++  STAGE_CONFIG,
++} from './frameData';
++import type {
++  CombatEvent,
++  FighterId,
++  FighterInput,
++  FighterState,
++  MatchState,
++  MoveId,
++} from './types';
++
++function clampStageX(x: number): number {
++  return Math.max(STAGE_CONFIG.minX, Math.min(STAGE_CONFIG.maxX, Math.round(x * 10000) / 10000));
++}
+ 
+ export function createFighterState(id: FighterId): FighterState {
+   const isP1 = id === 'P1';
+@@ -36,6 +61,15 @@ export function createFighterState(id: FighterId): FighterState {
+   };
+ }
+ 
++function resetFighterForNextRound(prev: FighterState): FighterState {
++  const fresh = createFighterState(prev.id);
++  return {
++    ...fresh,
++    meter: prev.meter,
++    parriesLanded: prev.parriesLanded,
++  };
++}
++
+ export function createMatch(options?: { aiEnabled?: boolean }): MatchState {
+   return {
+     phase: 'TITLE',
+@@ -59,41 +93,672 @@ export function createMatch(options?: { aiEnabled?: boolean }): MatchState {
+   };
+ }
+ 
+-/**
+- * TODO(REQ-08): Transition from TITLE into ROUND_INTRO (or directly to FIGHTING when skipIntro=true).
+- */
+-export function startFight(state: MatchState, _skipIntro = false): MatchState {
+-  return { ...state, events: [] };
++export function startFight(state: MatchState, skipIntro = false): MatchState {
++  const ev: CombatEvent = {
++    type: skipIntro ? 'FIGHT_START' : 'ROUND_START',
++    frame: state.frame,
++  };
++  return {
++    ...state,
++    phase: skipIntro ? 'FIGHTING' : 'ROUND_INTRO',
++    paused: false,
++    phaseTimerFrames: skipIntro ? 0 : STAGE_CONFIG.roundIntroFrames,
++    roundTimerFrames: STAGE_CONFIG.roundFrames,
++    lastEvent: ev,
++    events: [ev],
++  };
+ }
+ 
+-/**
+- * TODO(REQ-08): Toggle PAUSED freeze flag during active match phases.
+- */
+ export function togglePause(state: MatchState): MatchState {
+-  return { ...state, events: [] };
+-}
+-
+-/**
+- * TODO(REQ-08): Reset HP, meter, round wins, positions, timers, and transient states with zero residue.
+- */
+-export function resetMatch(state: MatchState, _skipToFighting = false): MatchState {
+-  return { ...state, events: [] };
+-}
+-
+-/**
+- * TODO(REQ-01..REQ-08): Advance one deterministic 60Hz frame (dt = 1/60s):
+- * - Arena walk/jump/gravity/bounds [-10, 10], auto-facing & body pushbox
+- * - 4 frame-data moves (Jab, Heavy, Launcher, Overdrive Special gated at 100 meter)
+- * - Single-hit attackInstanceId guard & 4f hitstop freeze
+- * - 3-stage hit-confirm cancel chain with 1.0x -> 0.85x -> 0.70x scaling
+- * - Directional guard (75% mitigation) & 4f timed parry (0 dmg, +25 meter, 24f attacker stagger)
+- * - Dash 8f invulnerability (i-frames)
+- * - Best-of-3 rounds (99s clock), KO/timeout resolution & AI integration
+- */
++  if (state.phase === 'TITLE' || state.phase === 'MATCH_END') {
++    return { ...state, events: [] };
++  }
++  return {
++    ...state,
++    paused: !state.paused,
++    events: [],
++  };
++}
++
++export function resetMatch(state: MatchState, skipToFighting = false): MatchState {
++  const ev: CombatEvent = { type: 'REMATCH', frame: 0 };
++  return {
++    phase: skipToFighting ? 'FIGHTING' : 'TITLE',
++    paused: false,
++    aiEnabled: state.aiEnabled,
++    aiMode: 'IDLE',
++    frame: 0,
++    round: 1,
++    roundTimerFrames: STAGE_CONFIG.roundFrames,
++    phaseTimerFrames: 0,
++    hitstopFrames: 0,
++    nextAttackInstanceId: 1,
++    p1RoundsWon: 0,
++    p2RoundsWon: 0,
++    roundWinner: null,
++    matchWinner: null,
++    p1: createFighterState('P1'),
++    p2: createFighterState('P2'),
++    lastEvent: ev,
++    events: [ev],
++  };
++}
++
++function getPressedMove(input: FighterInput): MoveId | null {
++  if (input.special) return 'special';
++  if (input.launcher) return 'launcher';
++  if (input.heavy) return 'heavy';
++  if (input.jab) return 'jab';
++  return null;
++}
++
++function captureMoveBuffer(fighter: FighterState, input: FighterInput): void {
++  const pressed = getPressedMove(input);
++  if (pressed) {
++    fighter.bufferedMove = pressed;
++    fighter.bufferedFramesLeft = INPUT_BUFFER_FRAMES;
++  }
++}
++
++function tryStartMove(
++  fighter: FighterState,
++  moveId: MoveId,
++  match: MatchState,
++  events: CombatEvent[]
++): boolean {
++  const spec = FRAME_DATA[moveId];
++  if (fighter.meter < spec.meterCost) {
++    return false;
++  }
++  fighter.meter = Math.max(0, round2(fighter.meter - spec.meterCost));
++  fighter.state = 'ATTACK';
++  fighter.stateFramesLeft = 0;
++  fighter.currentMove = moveId;
++  fighter.moveFrame = 1;
++  fighter.movePhase = 'STARTUP';
++  fighter.moveHitConfirmed = false;
++  fighter.attackInstanceId = match.nextAttackInstanceId++;
++  fighter.backHoldFrames = 0;
++  fighter.dashFrame = 0;
++  fighter.iFrames = 0;
++  fighter.bufferedMove = null;
++  fighter.bufferedFramesLeft = 0;
++  fighter.vx =
++    fighter.facing * (spec.forwardStepX / (spec.startupFrames * STAGE_CONFIG.dt));
++
++  const ev: CombatEvent = {
++    type: moveId === 'special' ? 'OVERDRIVE' : 'MOVE_START',
++    frame: match.frame,
++    actor: fighter.id,
++    move: moveId,
++  };
++  events.push(ev);
++  return true;
++}
++
++function updateAutoFacing(fighter: FighterState, opponent: FighterState): void {
++  const canTurn =
++    fighter.y === 0 &&
++    (fighter.state === 'IDLE' ||
++      fighter.state === 'WALK' ||
++      (fighter.state === 'GUARD' && fighter.stateFramesLeft === 0));
++  if (!canTurn) return;
++  if (opponent.x > fighter.x + 0.001) {
++    fighter.facing = 1;
++  } else if (opponent.x < fighter.x - 0.001) {
++    fighter.facing = -1;
++  }
++}
++
++function advanceFighterAction(
++  fighter: FighterState,
++  input: FighterInput,
++  match: MatchState,
++  events: CombatEvent[]
++): void {
++  if (fighter.hitFlashFrames > 0) {
++    fighter.hitFlashFrames -= 1;
++  }
++
++  const directMove = getPressedMove(input);
++  const candidateMove =
++    directMove ?? (fighter.bufferedFramesLeft > 0 ? fighter.bufferedMove : null);
++
++  // 1. Stun, stagger, parry pose, or airborne launch
++  if (
++    fighter.state === 'HITSTUN' ||
++    fighter.state === 'STAGGER' ||
++    fighter.state === 'PARRY'
++  ) {
++    fighter.backHoldFrames = 0;
++    fighter.vx *= 0.78;
++    fighter.stateFramesLeft -= 1;
++    if (fighter.stateFramesLeft <= 0 && fighter.y === 0) {
++      if (fighter.state === 'HITSTUN') {
++        fighter.comboHitsTaken = 0;
++      }
++      fighter.state = 'IDLE';
++      fighter.stateFramesLeft = 0;
++      fighter.vx = 0;
++    } else {
++      decayBuffer(fighter);
++      return;
++    }
++  } else if (fighter.state === 'LAUNCHED') {
++    fighter.backHoldFrames = 0;
++    fighter.vx *= 0.94;
++    if (fighter.stateFramesLeft > 0) {
++      fighter.stateFramesLeft -= 1;
++    }
++    decayBuffer(fighter);
++    return;
++  } else if (fighter.state === 'GUARD' && fighter.stateFramesLeft > 0) {
++    const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
++    const holdingBack = moveDir !== 0 && moveDir === -fighter.facing;
++    fighter.backHoldFrames = holdingBack ? fighter.backHoldFrames + 1 : 0;
++    fighter.vx *= 0.75;
++    fighter.stateFramesLeft -= 1;
++    if (fighter.stateFramesLeft <= 0) {
++      fighter.state = 'IDLE';
++      fighter.vx = 0;
++    } else {
++      decayBuffer(fighter);
++      return;
++    }
++  }
++
++  // 2. Active Dash progression (8f i-frames on frames 1..8, 4f vulnerable recovery on 9..12)
++  if (fighter.state === 'DASH') {
++    fighter.dashFrame += 1;
++    fighter.backHoldFrames = 0;
++    if (fighter.dashFrame <= DASH_IFRAMES) {
++      fighter.iFrames = DASH_IFRAMES - fighter.dashFrame + 1;
++      fighter.vx = fighter.dashDir * STAGE_CONFIG.dashSpeed;
++      decayBuffer(fighter);
++      return;
++    }
++    if (fighter.dashFrame <= DASH_TOTAL_FRAMES) {
++      fighter.iFrames = 0;
++      fighter.vx *= 0.62;
++      decayBuffer(fighter);
++      return;
++    }
++    fighter.state = 'IDLE';
++    fighter.dashFrame = 0;
++    fighter.iFrames = 0;
++    fighter.vx = 0;
++  }
++
++  // 3. Active Attack progression & Hit-Confirm Combo Cancel
++  if (fighter.state === 'ATTACK' && fighter.currentMove !== null) {
++    const curSpec = FRAME_DATA[fighter.currentMove];
++    if (
++      fighter.moveHitConfirmed &&
++      candidateMove !== null &&
++      curSpec.canCancelInto.includes(candidateMove)
++    ) {
++      if (tryStartMove(fighter, candidateMove, match, events)) {
++        return;
++      }
++    }
++
++    fighter.moveFrame += 1;
++    if (fighter.moveFrame <= curSpec.startupFrames) {
++      fighter.movePhase = 'STARTUP';
++      fighter.vx =
++        fighter.facing * (curSpec.forwardStepX / (curSpec.startupFrames * STAGE_CONFIG.dt));
++      decayBuffer(fighter);
++      return;
++    }
++    if (fighter.moveFrame <= curSpec.startupFrames + curSpec.activeFrames) {
++      fighter.movePhase = 'ACTIVE';
++      fighter.vx = 0;
++      decayBuffer(fighter);
++      return;
++    }
++    if (fighter.moveFrame <= curSpec.totalFrames) {
++      fighter.movePhase = 'RECOVERY';
++      fighter.vx = 0;
++      decayBuffer(fighter);
++      return;
++    }
++
++    // Move completed -> return to neutral and allow immediate next-frame action
++    fighter.currentMove = null;
++    fighter.moveFrame = 0;
++    fighter.movePhase = 'NONE';
++    fighter.moveHitConfirmed = false;
++    fighter.state = fighter.y > 0 ? 'JUMP' : 'IDLE';
++    fighter.vx = 0;
++  }
++
++  // 4. Neutral actionable state (IDLE, WALK, JUMP)
++  if (candidateMove !== null && tryStartMove(fighter, candidateMove, match, events)) {
++    return;
++  }
++
++  if (fighter.y === 0 && input.dash) {
++    const dirInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
++    const dashDir: 1 | -1 =
++      dirInput < 0 ? -1 : dirInput > 0 ? 1 : fighter.facing;
++    fighter.state = 'DASH';
++    fighter.dashFrame = 1;
++    fighter.dashDir = dashDir;
++    fighter.iFrames = DASH_IFRAMES;
++    fighter.backHoldFrames = 0;
++    fighter.vx = dashDir * STAGE_CONFIG.dashSpeed;
++    events.push({ type: 'DASH', frame: match.frame, actor: fighter.id });
++    decayBuffer(fighter);
++    return;
++  }
++
++  const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
++  const holdingBack = moveDir !== 0 && moveDir === -fighter.facing;
++
++  if (input.jump && fighter.y === 0) {
++    fighter.vy = STAGE_CONFIG.jumpVelocity;
++    fighter.state = 'JUMP';
++    fighter.backHoldFrames = 0;
++  } else if (fighter.y === 0) {
++    fighter.backHoldFrames = holdingBack ? fighter.backHoldFrames + 1 : 0;
++    fighter.state = moveDir !== 0 ? 'WALK' : 'IDLE';
++  } else {
++    fighter.backHoldFrames = 0;
++  }
++
++  const speed = holdingBack ? STAGE_CONFIG.walkSpeed * 0.65 : STAGE_CONFIG.walkSpeed;
++  fighter.vx = moveDir * speed;
++  decayBuffer(fighter);
++}
++
++function decayBuffer(fighter: FighterState): void {
++  if (fighter.bufferedFramesLeft > 0) {
++    fighter.bufferedFramesLeft -= 1;
++    if (fighter.bufferedFramesLeft === 0) {
++      fighter.bufferedMove = null;
++    }
++  }
++}
++
++function integratePhysics(fighter: FighterState): void {
++  fighter.x = clampStageX(fighter.x + fighter.vx * STAGE_CONFIG.dt);
++
++  if (fighter.y > 0 || fighter.vy > 0) {
++    fighter.y += fighter.vy * STAGE_CONFIG.dt;
++    fighter.vy -= STAGE_CONFIG.gravity * STAGE_CONFIG.dt;
++    if (fighter.y <= STAGE_CONFIG.groundY) {
++      fighter.y = STAGE_CONFIG.groundY;
++      fighter.vy = 0;
++      if (fighter.state === 'JUMP' || fighter.state === 'LAUNCHED') {
++        fighter.state = 'IDLE';
++        fighter.stateFramesLeft = 0;
++        fighter.comboHitsTaken = 0;
++      }
++    }
++  }
++}
++
++function resolveBodyPushbox(p1: FighterState, p2: FighterState): void {
++  if (p1.iFrames > 0 || p2.iFrames > 0) return;
++  if (Math.abs(p1.y - p2.y) >= 1.5) return;
++
++  const dx = p2.x - p1.x;
++  const dist = Math.abs(dx);
++  if (dist >= STAGE_CONFIG.minBodyDistance) return;
++
++  const sign = dx >= 0 ? 1 : -1;
++  const overlap = (STAGE_CONFIG.minBodyDistance - dist) * 0.5;
++  p1.x = clampStageX(p1.x - sign * overlap);
++  p2.x = clampStageX(p2.x + sign * overlap);
++
++  const afterDist = Math.abs(p2.x - p1.x);
++  if (afterDist < STAGE_CONFIG.minBodyDistance) {
++    const rest = STAGE_CONFIG.minBodyDistance - afterDist;
++    if (p1.x <= STAGE_CONFIG.minX + 0.001) {
++      p2.x = clampStageX(p2.x + rest);
++    } else if (p2.x >= STAGE_CONFIG.maxX - 0.001) {
++      p1.x = clampStageX(p1.x - rest);
++    } else if (p2.x <= STAGE_CONFIG.minX + 0.001) {
++      p1.x = clampStageX(p1.x + rest);
++    } else if (p1.x >= STAGE_CONFIG.maxX - 0.001) {
++      p2.x = clampStageX(p2.x - rest);
++    }
++  }
++}
++
++function applyPushbackWithCornerTransfer(
++  attacker: FighterState,
++  defender: FighterState,
++  pushAmount: number
++): void {
++  const desired = defender.x + attacker.facing * pushAmount;
++  const clamped = clampStageX(desired);
++  const residual = desired - clamped;
++  defender.x = clamped;
++  if (Math.abs(residual) > 0.0001) {
++    attacker.x = clampStageX(attacker.x - residual * 0.75);
++  }
++}
++
++function resolveAttackHitbox(
++  attacker: FighterState,
++  defender: FighterState,
++  match: MatchState,
++  events: CombatEvent[]
++): void {
++  if (
++    attacker.state !== 'ATTACK' ||
++    attacker.currentMove === null ||
++    attacker.movePhase !== 'ACTIVE'
++  ) {
++    return;
++  }
++
++  if (defender.lastResolvedAttackId === attacker.attackInstanceId) {
++    return;
++  }
++
++  if (defender.iFrames > 0) {
++    return;
++  }
++
++  const spec = FRAME_DATA[attacker.currentMove];
++  const forwardDist = (defender.x - attacker.x) * attacker.facing;
++  const verticalDist = Math.abs(defender.y - attacker.y);
++
++  if (forwardDist < -0.35 || forwardDist > spec.range || verticalDist > spec.hitHeight) {
++    return;
++  }
++
++  defender.lastResolvedAttackId = attacker.attackInstanceId;
++
++  const impactX = (attacker.x + defender.x) * 0.5;
++  const impactY = Math.max(attacker.y, defender.y) + 1.15;
++
++  const canBlock =
++    defender.y === 0 &&
++    (defender.state === 'IDLE' ||
++      defender.state === 'WALK' ||
++      defender.state === 'GUARD') &&
++    defender.backHoldFrames >= 1;
++
++  if (canBlock) {
++    // Timed Parry (1..4 frames of holding back right before impact)
++    if (defender.backHoldFrames <= PARRY_WINDOW_FRAMES) {
++      defender.meter = Math.min(
++        defender.maxMeter,
++        round2(defender.meter + PARRY_METER_BONUS)
++      );
++      defender.parriesLanded += 1;
++      defender.state = 'PARRY';
++      defender.stateFramesLeft = 8;
++      defender.vx = 0;
++
++      attacker.state = 'STAGGER';
++      attacker.stateFramesLeft = PARRY_STAGGER_FRAMES;
++      attacker.currentMove = null;
++      attacker.moveFrame = 0;
++      attacker.movePhase = 'NONE';
++      attacker.moveHitConfirmed = false;
++      attacker.vx = -attacker.facing * 2.0;
++
++      match.hitstopFrames = Math.max(match.hitstopFrames, HITSTOP_FRAMES);
++      events.push({
++        type: 'PARRY',
++        frame: match.frame,
++        actor: defender.id,
++        target: attacker.id,
++        move: spec.id,
++        damage: 0,
++        impactX,
++        impactY,
++      });
++      return;
++    }
++
++    // Sustained Directional Guard (75% damage reduction, 25% chip, no launch)
++    const chipDamage = round2(spec.damage * GUARD_DAMAGE_MULTIPLIER);
++    defender.hp = Math.max(0, round2(defender.hp - chipDamage));
++    defender.state = 'GUARD';
++    defender.stateFramesLeft = spec.blockstunFrames;
++    defender.vy = 0;
++    defender.vx = attacker.facing * 2.4;
++    applyPushbackWithCornerTransfer(attacker, defender, spec.guardPushbackX * 0.45);
++
++    attacker.meter = Math.min(
++      attacker.maxMeter,
++      round2(attacker.meter + spec.meterGainOnGuard)
++    );
++    defender.meter = Math.min(defender.maxMeter, round2(defender.meter + 5));
++    match.hitstopFrames = Math.max(match.hitstopFrames, 2);
++
++    events.push({
++      type: 'GUARD',
++      frame: match.frame,
++      actor: defender.id,
++      target: attacker.id,
++      move: spec.id,
++      damage: chipDamage,
++      impactX,
++      impactY,
++    });
++    return;
++  }
++
++  // Clean Unblocked Hit with 3-stage Combo Damage Scaling (1.0x -> 0.85x -> 0.70x)
++  const scaleIdx = Math.min(COMBO_SCALING.length - 1, defender.comboHitsTaken);
++  const scale = COMBO_SCALING[scaleIdx];
++  const damage = round2(spec.damage * scale);
++
++  defender.hp = Math.max(0, round2(defender.hp - damage));
++  defender.comboHitsTaken += 1;
++  defender.hitFlashFrames = 6;
++  defender.backHoldFrames = 0;
++
++  // Interrupt any interrupted startup/active move on the hit target
++  defender.currentMove = null;
++  defender.moveFrame = 0;
++  defender.movePhase = 'NONE';
++  defender.moveHitConfirmed = false;
++
++  attacker.comboCount = defender.comboHitsTaken;
++  attacker.moveHitConfirmed = true;
++  attacker.meter = Math.min(
++    attacker.maxMeter,
++    round2(attacker.meter + spec.meterGainOnHit)
++  );
++  defender.meter = Math.min(
++    defender.maxMeter,
++    round2(defender.meter + spec.defenderMeterGainOnHit)
++  );
++
++  applyPushbackWithCornerTransfer(attacker, defender, spec.knockbackX * 0.4);
++  defender.vx = attacker.facing * spec.knockbackX * 2.2;
++
++  if (spec.launchVy > 0) {
++    defender.vy = spec.launchVy;
++    defender.state = 'LAUNCHED';
++    defender.stateFramesLeft = spec.hitstunFrames;
++  } else {
++    defender.state = defender.y > 0 ? 'LAUNCHED' : 'HITSTUN';
++    defender.stateFramesLeft = spec.hitstunFrames;
++  }
++
++  match.hitstopFrames = Math.max(match.hitstopFrames, HITSTOP_FRAMES);
++  events.push({
++    type: spec.launchVy > 0 ? 'LAUNCH' : 'HIT',
++    frame: match.frame,
++    actor: attacker.id,
++    target: defender.id,
++    move: spec.id,
++    damage,
++    comboHits: attacker.comboCount,
++    impactX,
++    impactY,
++  });
++}
++
++function finalizeLatestEvent(match: MatchState, events: CombatEvent[]): MatchState {
++  if (events.length > 0) {
++    match.lastEvent = events[events.length - 1];
++  }
++  match.events = events;
++  return match;
++}
++
+ export function stepMatch(
+   state: MatchState,
+-  _p1Input: FighterInput = {},
+-  _p2Input: FighterInput = {}
++  p1Input: FighterInput = {},
++  p2Input: FighterInput = {}
+ ): MatchState {
+-  return { ...state, events: [] };
++  if (state.paused || state.phase === 'TITLE' || state.phase === 'MATCH_END') {
++    return { ...state, events: [] };
++  }
++
++  const p1: FighterState = { ...state.p1 };
++  const p2: FighterState = { ...state.p2 };
++  const events: CombatEvent[] = [];
++
++  const next: MatchState = {
++    ...state,
++    frame: state.frame + 1,
++    p1,
++    p2,
++    events,
++  };
++
++  if (next.phase === 'ROUND_INTRO') {
++    next.phaseTimerFrames -= 1;
++    if (next.phaseTimerFrames <= 0) {
++      next.phase = 'FIGHTING';
++      next.phaseTimerFrames = 0;
++      events.push({ type: 'FIGHT_START', frame: next.frame });
++    }
++    return finalizeLatestEvent(next, events);
++  }
++
++  if (next.phase === 'ROUND_END') {
++    next.phaseTimerFrames -= 1;
++    if (next.phaseTimerFrames <= 0) {
++      if (
++        next.p1RoundsWon >= STAGE_CONFIG.roundsToWin ||
++        next.p2RoundsWon >= STAGE_CONFIG.roundsToWin
++      ) {
++        const winner: FighterId =
++          next.p1RoundsWon >= STAGE_CONFIG.roundsToWin ? 'P1' : 'P2';
++        next.matchWinner = winner;
++        next.phase = 'MATCH_END';
++        next.phaseTimerFrames = 0;
++        if (winner === 'P1') {
++          p1.state = 'VICTORY';
++        } else {
++          p2.state = 'VICTORY';
++        }
++        events.push({ type: 'MATCH_WIN', frame: next.frame, actor: winner });
++      } else {
++        next.round += 1;
++        next.roundWinner = null;
++        next.roundTimerFrames = STAGE_CONFIG.roundFrames;
++        next.hitstopFrames = 0;
++        next.p1 = resetFighterForNextRound(p1);
++        next.p2 = resetFighterForNextRound(p2);
++        next.phase = 'ROUND_INTRO';
++        next.phaseTimerFrames = STAGE_CONFIG.roundIntroFrames;
++        events.push({ type: 'ROUND_START', frame: next.frame });
++      }
++    }
++    return finalizeLatestEvent(next, events);
++  }
++
++  // FIGHTING phase
++  const hasExplicitP2Input = Object.keys(p2Input).length > 0;
++  let effectiveP2Input = p2Input;
++  if (next.aiEnabled && !hasExplicitP2Input) {
++    next.aiMode = evaluateAiMode(next, 'P2');
++    effectiveP2Input = decideAiInput(next, 'P2');
++  }
++
++  // Always capture cancel button presses even during hitstop freeze
++  captureMoveBuffer(p1, p1Input);
++  captureMoveBuffer(p2, effectiveP2Input);
++
++  if (next.hitstopFrames > 0) {
++    next.hitstopFrames -= 1;
++    if (p1.hitFlashFrames > 0) p1.hitFlashFrames -= 1;
++    if (p2.hitFlashFrames > 0) p2.hitFlashFrames -= 1;
++    return finalizeLatestEvent(next, events);
++  }
++
++  updateAutoFacing(p1, p2);
++  updateAutoFacing(p2, p1);
++
++  advanceFighterAction(p1, p1Input, next, events);
++  advanceFighterAction(p2, effectiveP2Input, next, events);
++
++  integratePhysics(p1);
++  integratePhysics(p2);
++  resolveBodyPushbox(p1, p2);
++
++  if (p2.comboHitsTaken === 0 && p2.state !== 'HITSTUN' && p2.state !== 'LAUNCHED') {
++    p1.comboCount = 0;
++  }
++  if (p1.comboHitsTaken === 0 && p1.state !== 'HITSTUN' && p1.state !== 'LAUNCHED') {
++    p2.comboCount = 0;
++  }
++
++  resolveAttackHitbox(p1, p2, next, events);
++  resolveAttackHitbox(p2, p1, next, events);
++  resolveBodyPushbox(p1, p2);
++
++  // Check KO resolution
++  if (p1.hp <= 0 || p2.hp <= 0) {
++    let winner: FighterId | 'DRAW' = 'DRAW';
++    if (p2.hp <= 0 && p1.hp > 0) {
++      winner = 'P1';
++      p2.state = 'KO';
++      p2.currentMove = null;
++      next.p1RoundsWon += 1;
++    } else if (p1.hp <= 0 && p2.hp > 0) {
++      winner = 'P2';
++      p1.state = 'KO';
++      p1.currentMove = null;
++      next.p2RoundsWon += 1;
++    } else {
++      p1.state = 'KO';
++      p2.state = 'KO';
++    }
++    next.roundWinner = winner;
++    next.phase = 'ROUND_END';
++    next.phaseTimerFrames = STAGE_CONFIG.roundEndFrames;
++    next.hitstopFrames = 0;
++    events.push({
++      type: 'KO',
++      frame: next.frame,
++      actor: winner === 'DRAW' ? undefined : winner,
++    });
++    return finalizeLatestEvent(next, events);
++  }
++
++  // Decrement 99-second (5940f) round timer
++  next.roundTimerFrames = Math.max(0, next.roundTimerFrames - 1);
++  if (next.roundTimerFrames === 0) {
++    let winner: FighterId | 'DRAW' = 'DRAW';
++    if (p1.hp > p2.hp) {
++      winner = 'P1';
++      next.p1RoundsWon += 1;
++    } else if (p2.hp > p1.hp) {
++      winner = 'P2';
++      next.p2RoundsWon += 1;
++    }
++    next.roundWinner = winner;
++    next.phase = 'ROUND_END';
++    next.phaseTimerFrames = STAGE_CONFIG.roundEndFrames;
++    events.push({
++      type: 'TIMEOUT',
++      frame: next.frame,
++      actor: winner === 'DRAW' ? undefined : winner,
++    });
++  }
++
++  return finalizeLatestEvent(next, events);
+ }
+diff --git a/starter/src/main.ts b/solution/src/main.ts
+index d42acb9..37bb554 100644
+--- a/starter/src/main.ts
++++ b/solution/src/main.ts
+@@ -1,6 +1,7 @@
+ import './style.css';
+ import { STAGE_CONFIG } from './core/frameData';
+ import { createMatch, resetMatch, startFight, stepMatch, togglePause } from './core/combatCore';
++import type { FighterInput, MatchState } from './core/types';
+ import { ArenaScene } from './render/arenaScene';
+ import { MechaRig } from './render/mechaRig';
+ import { VfxSystem } from './render/vfxSystem';
+@@ -21,17 +22,62 @@ arena.scene.add(p2Rig.root);
+ const vfx = new VfxSystem(arena.scene);
+ const audio = new SynthAudio();
+ 
++function beginMatch(): void {
++  audio.unlock();
++  state = startFight(state, false);
++  hud.notifyEvents(state.events, state.round);
++}
++
++function triggerCleanRematch(): void {
++  audio.unlock();
++  state = resetMatch(state, false);
++  hud.notifyEvents(state.events, state.round);
++  state = startFight(state, false);
++  hud.notifyEvents(state.events, state.round);
++}
++
+ const hud = new HudView(hudRoot, {
+-  onStart: () => {
+-    audio.unlock();
+-    state = startFight(state);
++  onStart: beginMatch,
++  onRematch: triggerCleanRematch,
++});
++
++export interface MechaArenaDebugApi {
++  getState: () => MatchState;
++  start: () => MatchState;
++  togglePause: () => MatchState;
++  rematch: () => MatchState;
++  step: (p1Input?: FighterInput, p2Input?: FighterInput) => MatchState;
++}
++
++declare global {
++  interface Window {
++    __MECHA_ARENA__?: MechaArenaDebugApi;
++  }
++}
++
++window.__MECHA_ARENA__ = {
++  getState: () => state,
++  start: () => {
++    beginMatch();
++    return state;
+   },
+-  onRematch: () => {
+-    audio.unlock();
+-    state = resetMatch(state, false);
+-    state = startFight(state);
++  togglePause: () => {
++    state = togglePause(state);
++    return state;
+   },
+-});
++  rematch: () => {
++    triggerCleanRematch();
++    return state;
++  },
++  step: (p1Input = {}, p2Input = {}) => {
++    state = stepMatch(state, p1Input, p2Input);
++    arena.reactToEvents(state.events);
++    vfx.emitFromEvents(state.events);
++    audio.playEvents(state.events);
++    hud.notifyEvents(state.events, state.round);
++    return state;
++  },
++};
+ 
+ let lastTime = performance.now();
+ let accumulator = 0;
+@@ -44,18 +90,17 @@ function animate(now: number): void {
+   while (accumulator >= STAGE_CONFIG.dt) {
+     const input = hud.consumeTickInput();
+     if (input.start && state.phase === 'TITLE') {
+-      audio.unlock();
+-      state = startFight(state);
++      beginMatch();
+     } else if (input.restart) {
+-      audio.unlock();
+-      state = resetMatch(state, false);
+-      state = startFight(state);
++      triggerCleanRematch();
+     } else if (input.pause && state.phase !== 'TITLE' && state.phase !== 'MATCH_END') {
+       state = togglePause(state);
+     } else {
+       state = stepMatch(state, input);
++      arena.reactToEvents(state.events);
+       vfx.emitFromEvents(state.events);
+       audio.playEvents(state.events);
++      hud.notifyEvents(state.events, state.round);
+     }
+     accumulator -= STAGE_CONFIG.dt;
+   }
+diff --git a/starter/src/render/arenaScene.ts b/solution/src/render/arenaScene.ts
+index c536302..af38b86 100644
+--- a/starter/src/render/arenaScene.ts
++++ b/solution/src/render/arenaScene.ts
+@@ -1,6 +1,6 @@
+ import * as THREE from 'three';
+ import { STAGE_CONFIG } from '../core/frameData';
+-import type { MatchState } from '../core/types';
++import type { CombatEvent, MatchState } from '../core/types';
+ 
+ export class ArenaScene {
+   public readonly scene: THREE.Scene;
+@@ -142,21 +142,35 @@ export class ArenaScene {
+     this.shakeIntensity = Math.min(0.45, Math.max(this.shakeIntensity, amount));
+   }
+ 
++  public reactToEvents(events: CombatEvent[]): void {
++    for (const ev of events) {
++      if (ev.type === 'PARRY' || ev.type === 'OVERDRIVE' || ev.type === 'KO') {
++        this.addShake(0.24);
++      } else if (ev.type === 'LAUNCH') {
++        this.addShake(0.18);
++      } else if (ev.type === 'HIT') {
++        this.addShake(ev.move === 'heavy' ? 0.15 : 0.09);
++      } else if (ev.type === 'GUARD') {
++        this.addShake(0.05);
++      }
++    }
++  }
++
+   public update(state: MatchState, elapsedSec: number): void {
+     const midX = (state.p1.x + state.p2.x) * 0.5;
+     const dist = Math.abs(state.p1.x - state.p2.x);
+-    const targetZ = Math.min(16.8, Math.max(10.8, 9.2 + dist * 0.58));
+-    const targetY = 3.2 + Math.max(state.p1.y, state.p2.y) * 0.28;
++    const targetZ = Math.min(16.8, Math.max(10.6, 9.1 + dist * 0.58));
++    const targetY = 3.15 + Math.max(state.p1.y, state.p2.y) * 0.28;
+ 
+-    this.camera.position.x += (midX - this.camera.position.x) * 0.14;
+-    this.camera.position.y += (targetY - this.camera.position.y) * 0.12;
+-    this.camera.position.z += (targetZ - this.camera.position.z) * 0.12;
++    this.camera.position.x += (midX - this.camera.position.x) * 0.15;
++    this.camera.position.y += (targetY - this.camera.position.y) * 0.13;
++    this.camera.position.z += (targetZ - this.camera.position.z) * 0.13;
+ 
+     let shakeX = 0;
+     let shakeY = 0;
+     if (this.shakeIntensity > 0.002) {
+-      shakeX = Math.sin(elapsedSec * 73) * this.shakeIntensity;
+-      shakeY = Math.cos(elapsedSec * 91) * this.shakeIntensity * 0.7;
++      shakeX = Math.sin(elapsedSec * 79) * this.shakeIntensity;
++      shakeY = Math.cos(elapsedSec * 97) * this.shakeIntensity * 0.72;
+       this.shakeIntensity *= 0.82;
+     } else {
+       this.shakeIntensity = 0;
+@@ -165,7 +179,10 @@ export class ArenaScene {
+     this.camera.lookAt(this.camera.position.x * 0.88 + shakeX, 1.55 + shakeY, 0);
+ 
+     this.p1Light.position.set(state.p1.x, state.p1.y + 2.2, 2.0);
++    this.p1Light.intensity = state.p1.meter >= 100 ? 3.4 : 2.2;
+     this.p2Light.position.set(state.p2.x, state.p2.y + 2.2, 2.0);
++    this.p2Light.intensity = state.p2.meter >= 100 ? 3.4 : 2.2;
++
+     this.centerBeacon.rotation.z = elapsedSec * 0.45;
+   }
+ 
+diff --git a/starter/src/render/mechaRig.ts b/solution/src/render/mechaRig.ts
+index e4af881..1b4c6b9 100644
+--- a/starter/src/render/mechaRig.ts
++++ b/solution/src/render/mechaRig.ts
+@@ -1,4 +1,5 @@
+ import * as THREE from 'three';
++import { FRAME_DATA } from '../core/frameData';
+ import type { FighterId, FighterState } from '../core/types';
+ 
+ export class MechaRig {
+@@ -18,17 +19,20 @@ export class MechaRig {
+   public readonly thrusterPlume: THREE.Mesh;
+   public readonly energyLance: THREE.Mesh;
+ 
++  private readonly basePrimaryColor: number;
++  private readonly baseAccentColor: number;
+   private readonly armorMat: THREE.MeshStandardMaterial;
+   private readonly accentMat: THREE.MeshStandardMaterial;
++  private readonly shieldMat: THREE.MeshBasicMaterial;
+ 
+   constructor(side: FighterId) {
+     const isP1 = side === 'P1';
+-    const primaryColor = isP1 ? 0x1d4ed8 : 0xbe123c;
++    this.basePrimaryColor = isP1 ? 0x1d4ed8 : 0xbe123c;
+     const secondaryColor = isP1 ? 0xe2e8f0 : 0x1f2937;
+-    const accentColor = isP1 ? 0x22d3ee : 0xf59e0b;
++    this.baseAccentColor = isP1 ? 0x22d3ee : 0xf59e0b;
+ 
+     this.armorMat = new THREE.MeshStandardMaterial({
+-      color: primaryColor,
++      color: this.basePrimaryColor,
+       metalness: 0.68,
+       roughness: 0.28,
+     });
+@@ -38,8 +42,8 @@ export class MechaRig {
+       roughness: 0.35,
+     });
+     this.accentMat = new THREE.MeshStandardMaterial({
+-      color: accentColor,
+-      emissive: accentColor,
++      color: this.baseAccentColor,
++      emissive: this.baseAccentColor,
+       emissiveIntensity: 1.4,
+       metalness: 0.4,
+       roughness: 0.2,
+@@ -71,15 +75,15 @@ export class MechaRig {
+     this.torso.add(backpack);
+ 
+     this.thrusterPlume = new THREE.Mesh(
+-      new THREE.ConeGeometry(0.18, 0.75, 10),
++      new THREE.ConeGeometry(0.18, 0.85, 10),
+       new THREE.MeshBasicMaterial({
+-        color: accentColor,
++        color: this.baseAccentColor,
+         transparent: true,
+-        opacity: 0.85,
++        opacity: 0.88,
+       })
+     );
+     this.thrusterPlume.rotation.x = -Math.PI / 2;
+-    this.thrusterPlume.position.set(0, 0.32, -0.72);
++    this.thrusterPlume.position.set(0, 0.32, -0.76);
+     this.thrusterPlume.visible = false;
+     this.torso.add(this.thrusterPlume);
+ 
+@@ -99,7 +103,6 @@ export class MechaRig {
+     crest.position.set(0, 0.34, -0.02);
+     this.head.add(crest);
+ 
+-    // Arms
+     this.leftShoulder = this.buildArm(-0.46, frameMat);
+     this.leftForearm = this.leftShoulder.getObjectByName('forearm') as THREE.Group;
+     this.torso.add(this.leftShoulder);
+@@ -109,19 +112,18 @@ export class MechaRig {
+     this.torso.add(this.rightShoulder);
+ 
+     this.energyLance = new THREE.Mesh(
+-      new THREE.CylinderGeometry(0.06, 0.14, 2.3, 12),
++      new THREE.CylinderGeometry(0.07, 0.16, 2.4, 12),
+       new THREE.MeshBasicMaterial({
+-        color: accentColor,
++        color: 0xfef08a,
+         transparent: true,
+-        opacity: 0.9,
++        opacity: 0.92,
+       })
+     );
+     this.energyLance.rotation.x = Math.PI / 2;
+-    this.energyLance.position.set(0, -0.34, 1.15);
++    this.energyLance.position.set(0, -0.34, 1.2);
+     this.energyLance.visible = false;
+     this.rightForearm.add(this.energyLance);
+ 
+-    // Legs
+     this.leftHip = this.buildLeg(-0.18, frameMat);
+     this.leftShin = this.leftHip.getObjectByName('shin') as THREE.Group;
+     this.pelvis.add(this.leftHip);
+@@ -130,16 +132,14 @@ export class MechaRig {
+     this.rightShin = this.rightHip.getObjectByName('shin') as THREE.Group;
+     this.pelvis.add(this.rightHip);
+ 
+-    this.shieldDome = new THREE.Mesh(
+-      new THREE.OctahedronGeometry(0.95, 1),
+-      new THREE.MeshBasicMaterial({
+-        color: 0x38bdf8,
+-        wireframe: true,
+-        transparent: true,
+-        opacity: 0.5,
+-      })
+-    );
+-    this.shieldDome.position.set(0, 1.15, 0.25);
++    this.shieldMat = new THREE.MeshBasicMaterial({
++      color: 0x38bdf8,
++      wireframe: true,
++      transparent: true,
++      opacity: 0.55,
++    });
++    this.shieldDome = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 1), this.shieldMat);
++    this.shieldDome.position.set(0, 1.15, 0.28);
+     this.shieldDome.visible = false;
+     this.root.add(this.shieldDome);
+   }
+@@ -195,19 +195,262 @@ export class MechaRig {
+     return hip;
+   }
+ 
+-  public syncFromState(fighter: FighterState, elapsedSec: number): void {
+-    this.root.position.set(fighter.x, fighter.y, 0);
+-    this.root.rotation.y = fighter.facing === 1 ? Math.PI * 0.5 : -Math.PI * 0.5;
+-
+-    // Starter baseline idle breathing posture
+-    const breath = Math.sin(elapsedSec * 4.0) * 0.03;
+-    this.pelvis.position.y = 0.98 + breath;
+-    this.leftShoulder.rotation.set(-0.35, 0, 0.12);
+-    this.rightShoulder.rotation.set(-0.55, 0, -0.12);
+-    this.leftForearm.rotation.set(-0.65, 0, 0);
+-    this.rightForearm.rotation.set(-0.85, 0, 0);
++  private resetNeutralJoints(): void {
++    this.pelvis.position.set(0, 0.98, 0);
++    this.pelvis.rotation.set(0, 0, 0);
++    this.torso.rotation.set(0, 0, 0);
++    this.head.rotation.set(0, 0, 0);
++    this.leftShoulder.rotation.set(-0.45, 0, 0.12);
++    this.leftForearm.rotation.set(-0.75, 0, 0);
++    this.rightShoulder.rotation.set(-0.6, 0, -0.12);
++    this.rightForearm.rotation.set(-0.9, 0, 0);
++    this.leftHip.rotation.set(-0.14, 0, 0);
++    this.leftShin.rotation.set(0.24, 0, 0);
++    this.rightHip.rotation.set(0.16, 0, 0);
++    this.rightShin.rotation.set(0.12, 0, 0);
+     this.shieldDome.visible = false;
+     this.thrusterPlume.visible = false;
+     this.energyLance.visible = false;
+   }
++
++  public syncFromState(fighter: FighterState, elapsedSec: number): void {
++    this.root.position.set(fighter.x, fighter.y, 0);
++    this.root.rotation.set(0, fighter.facing === 1 ? Math.PI * 0.5 : -Math.PI * 0.5, 0);
++
++    this.resetNeutralJoints();
++
++    // Emissive status coloring (hit flash, dash i-frames, parry, overdrive ready)
++    if (fighter.hitFlashFrames > 0) {
++      this.armorMat.emissive.setHex(0xffffff);
++      this.armorMat.emissiveIntensity = 0.85;
++    } else if (fighter.iFrames > 0) {
++      this.armorMat.emissive.setHex(this.baseAccentColor);
++      this.armorMat.emissiveIntensity = 0.55;
++    } else if (fighter.state === 'STAGGER') {
++      this.armorMat.emissive.setHex(0xf59e0b);
++      this.armorMat.emissiveIntensity = 0.35;
++    } else if (fighter.meter >= 100) {
++      this.armorMat.emissive.setHex(this.baseAccentColor);
++      this.armorMat.emissiveIntensity = 0.2 + Math.sin(elapsedSec * 9) * 0.1;
++    } else {
++      this.armorMat.emissive.setHex(0x000000);
++      this.armorMat.emissiveIntensity = 0;
++    }
++    this.armorMat.color.setHex(this.basePrimaryColor);
++
++    switch (fighter.state) {
++      case 'IDLE': {
++        const b = Math.sin(elapsedSec * 4.2) * 0.03;
++        this.pelvis.position.y = 0.98 + b;
++        this.torso.rotation.y = -0.18;
++        break;
++      }
++
++      case 'WALK': {
++        const stride = Math.sin(elapsedSec * 14);
++        this.pelvis.position.y = 0.96 + Math.abs(stride) * 0.04;
++        this.torso.rotation.x = 0.12;
++        this.leftHip.rotation.x = stride * 0.52;
++        this.rightHip.rotation.x = -stride * 0.52;
++        this.leftShin.rotation.x = Math.max(0.1, -stride * 0.45);
++        this.rightShin.rotation.x = Math.max(0.1, stride * 0.45);
++        this.leftShoulder.rotation.x = -0.45 - stride * 0.3;
++        this.rightShoulder.rotation.x = -0.45 + stride * 0.3;
++        break;
++      }
++
++      case 'JUMP': {
++        this.torso.rotation.x = 0.14;
++        this.leftHip.rotation.x = -0.55;
++        this.leftShin.rotation.x = 0.85;
++        this.rightHip.rotation.x = -0.35;
++        this.rightShin.rotation.x = 0.65;
++        break;
++      }
++
++      case 'DASH': {
++        const forwardDash = fighter.dashDir === fighter.facing;
++        this.pelvis.position.y = 0.88;
++        this.torso.rotation.x = forwardDash ? 0.52 : -0.36;
++        this.leftShoulder.rotation.x = 0.35;
++        this.rightShoulder.rotation.x = 0.35;
++        this.leftHip.rotation.x = forwardDash ? -0.55 : 0.45;
++        this.rightHip.rotation.x = forwardDash ? 0.48 : -0.45;
++        this.thrusterPlume.visible = true;
++        this.thrusterPlume.scale.setScalar(0.85 + Math.sin(elapsedSec * 40) * 0.2);
++        break;
++      }
++
++      case 'GUARD': {
++        this.pelvis.position.y = 0.92;
++        this.torso.rotation.x = -0.08;
++        this.leftShoulder.rotation.set(-1.15, 0.38, 0.2);
++        this.leftForearm.rotation.set(-0.9, 0, 0);
++        this.rightShoulder.rotation.set(-1.15, -0.38, -0.2);
++        this.rightForearm.rotation.set(-0.9, 0, 0);
++        this.shieldMat.color.setHex(0x38bdf8);
++        this.shieldMat.opacity = 0.48;
++        this.shieldDome.visible = true;
++        this.shieldDome.rotation.y = elapsedSec * 2.5;
++        break;
++      }
++
++      case 'PARRY': {
++        this.pelvis.position.y = 0.96;
++        this.torso.rotation.y = 0.38;
++        this.leftShoulder.rotation.set(-1.35, -0.45, 0.35);
++        this.leftForearm.rotation.set(-0.2, 0, 0);
++        this.rightShoulder.rotation.set(-0.4, 0.25, -0.4);
++        this.shieldMat.color.setHex(0xfacc15);
++        this.shieldMat.opacity = 0.85;
++        this.shieldDome.visible = true;
++        this.shieldDome.scale.setScalar(1.18);
++        break;
++      }
++
++      case 'ATTACK': {
++        this.shieldDome.scale.setScalar(1);
++        this.applyAttackPose(fighter);
++        break;
++      }
++
++      case 'HITSTUN': {
++        this.torso.rotation.x = -0.42;
++        this.head.rotation.x = -0.3;
++        this.leftShoulder.rotation.set(-0.15, 0, 0.45);
++        this.rightShoulder.rotation.set(-0.15, 0, -0.45);
++        break;
++      }
++
++      case 'LAUNCHED': {
++        this.torso.rotation.x = -0.75;
++        this.pelvis.rotation.x = -0.35;
++        this.leftHip.rotation.x = -0.6;
++        this.rightHip.rotation.x = -0.4;
++        this.leftShoulder.rotation.z = 0.6;
++        this.rightShoulder.rotation.z = -0.6;
++        break;
++      }
++
++      case 'STAGGER': {
++        const wobble = Math.sin(elapsedSec * 24) * 0.24;
++        this.pelvis.position.y = 0.92;
++        this.torso.rotation.x = -0.28;
++        this.torso.rotation.z = wobble;
++        this.head.rotation.z = -wobble * 1.2;
++        this.leftShoulder.rotation.set(0.15, 0, 0.55);
++        this.rightShoulder.rotation.set(0.15, 0, -0.55);
++        break;
++      }
++
++      case 'KO': {
++        this.pelvis.position.set(0, 0.26, -0.3);
++        this.pelvis.rotation.x = -Math.PI * 0.46;
++        this.leftShoulder.rotation.set(0.2, 0, 0.5);
++        this.rightShoulder.rotation.set(0.2, 0, -0.5);
++        this.leftHip.rotation.x = 0.1;
++        this.rightHip.rotation.x = 0.18;
++        break;
++      }
++
++      case 'VICTORY': {
++        this.pelvis.position.y = 1.0;
++        this.torso.rotation.x = -0.1;
++        this.rightShoulder.rotation.set(-2.75, 0, -0.22);
++        this.rightForearm.rotation.set(-0.18, 0, 0);
++        this.leftShoulder.rotation.set(-0.35, 0, 0.25);
++        break;
++      }
++    }
++  }
++
++  private applyAttackPose(fighter: FighterState): void {
++    const move = fighter.currentMove;
++    if (!move) return;
++    const spec = FRAME_DATA[move];
++    const isStartup = fighter.movePhase === 'STARTUP';
++    const isActive = fighter.movePhase === 'ACTIVE';
++
++    if (move === 'jab') {
++      if (isStartup) {
++        this.torso.rotation.y = -0.25;
++        this.leftShoulder.rotation.set(-0.8, 0.2, 0.15);
++        this.leftForearm.rotation.set(-1.1, 0, 0);
++      } else if (isActive) {
++        this.torso.rotation.y = 0.35;
++        this.torso.rotation.x = 0.14;
++        this.leftShoulder.rotation.set(-1.55, 0, 0.04);
++        this.leftForearm.rotation.set(-0.06, 0, 0);
++      } else {
++        const recT =
++          (fighter.moveFrame - spec.startupFrames - spec.activeFrames) / spec.recoveryFrames;
++        this.torso.rotation.y = 0.35 * (1 - recT);
++        this.leftShoulder.rotation.set(-1.55 + recT * 0.9, 0, 0.08);
++        this.leftForearm.rotation.set(-0.06 - recT * 0.65, 0, 0);
++      }
++      return;
++    }
++
++    if (move === 'heavy') {
++      if (isStartup) {
++        this.torso.rotation.y = -0.58;
++        this.torso.rotation.x = 0.1;
++        this.rightShoulder.rotation.set(-0.35, -0.35, -0.38);
++        this.rightForearm.rotation.set(-1.15, 0, 0);
++      } else if (isActive) {
++        this.pelvis.position.y = 0.93;
++        this.torso.rotation.y = 0.56;
++        this.torso.rotation.x = 0.24;
++        this.rightShoulder.rotation.set(-1.58, 0.08, -0.05);
++        this.rightForearm.rotation.set(-0.05, 0, 0);
++      } else {
++        this.torso.rotation.y = 0.25;
++        this.rightShoulder.rotation.set(-1.05, 0, -0.1);
++        this.rightForearm.rotation.set(-0.45, 0, 0);
++      }
++      return;
++    }
++
++    if (move === 'launcher') {
++      if (isStartup) {
++        this.pelvis.position.y = 0.8;
++        this.torso.rotation.x = 0.32;
++        this.rightShoulder.rotation.set(0.18, 0, -0.25);
++        this.rightForearm.rotation.set(-1.25, 0, 0);
++      } else if (isActive) {
++        this.pelvis.position.y = 1.08;
++        this.torso.rotation.x = -0.24;
++        this.torso.rotation.y = 0.35;
++        this.rightShoulder.rotation.set(-2.45, 0, -0.08);
++        this.rightForearm.rotation.set(-0.22, 0, 0);
++      } else {
++        this.pelvis.position.y = 0.99;
++        this.rightShoulder.rotation.set(-1.5, 0, -0.12);
++        this.rightForearm.rotation.set(-0.55, 0, 0);
++      }
++      return;
++    }
++
++    // Overdrive Special
++    if (isStartup) {
++      this.pelvis.position.y = 0.86;
++      this.torso.rotation.y = -0.65;
++      this.rightShoulder.rotation.set(-0.7, -0.4, -0.35);
++      this.rightForearm.rotation.set(-0.95, 0, 0);
++      this.thrusterPlume.visible = true;
++    } else if (isActive) {
++      this.pelvis.position.y = 0.92;
++      this.torso.rotation.y = 0.55;
++      this.torso.rotation.x = 0.32;
++      this.rightShoulder.rotation.set(-1.57, 0, 0);
++      this.rightForearm.rotation.set(0, 0, 0);
++      this.energyLance.visible = true;
++      this.thrusterPlume.visible = true;
++    } else {
++      this.torso.rotation.y = 0.22;
++      this.rightShoulder.rotation.set(-1.1, 0, -0.1);
++      this.rightForearm.rotation.set(-0.4, 0, 0);
++      this.energyLance.visible = false;
++    }
++  }
+ }
+diff --git a/starter/src/render/vfxSystem.ts b/solution/src/render/vfxSystem.ts
+index 88882a9..f03a44c 100644
+--- a/starter/src/render/vfxSystem.ts
++++ b/solution/src/render/vfxSystem.ts
+@@ -1,18 +1,148 @@
+ import * as THREE from 'three';
+ import type { CombatEvent } from '../core/types';
+ 
++interface SparkParticle {
++  mesh: THREE.Mesh;
++  vx: number;
++  vy: number;
++  vz: number;
++  age: number;
++  ttl: number;
++}
++
++interface ShockRing {
++  mesh: THREE.Mesh;
++  mat: THREE.MeshBasicMaterial;
++  age: number;
++  ttl: number;
++  maxScale: number;
++}
++
+ export class VfxSystem {
+   private readonly group = new THREE.Group();
++  private readonly sparkGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
++  private readonly ringGeo = new THREE.RingGeometry(0.28, 0.42, 28);
++  private readonly sparks: SparkParticle[] = [];
++  private readonly rings: ShockRing[] = [];
++  private seed = 1337;
+ 
+   constructor(scene: THREE.Scene) {
+     scene.add(this.group);
+   }
+ 
+-  public emitFromEvents(_events: CombatEvent[]): void {
+-    // Starter VFX stub — implemented in solution/
++  private nextRand(): number {
++    this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
++    return this.seed / 0xffffffff;
++  }
++
++  public emitFromEvents(events: CombatEvent[]): void {
++    for (const ev of events) {
++      const x = ev.impactX ?? 0;
++      const y = ev.impactY ?? 1.2;
++
++      if (ev.type === 'PARRY') {
++        this.spawnBurst(x, y, 0xfacc15, 18, 7.5, 0.34);
++        this.spawnRing(x, y, 0xfef08a, 3.6, 0.32);
++      } else if (ev.type === 'OVERDRIVE') {
++        this.spawnRing(x, 1.25, 0x38bdf8, 4.2, 0.36);
++      } else if (ev.type === 'LAUNCH') {
++        this.spawnBurst(x, y, 0xfb923c, 16, 6.8, 0.32);
++        this.spawnRing(x, y, 0xf97316, 2.8, 0.26);
++      } else if (ev.type === 'HIT') {
++        const color = ev.move === 'special' ? 0x38bdf8 : 0xf97316;
++        const count = ev.move === 'special' ? 20 : ev.move === 'heavy' ? 14 : 9;
++        this.spawnBurst(x, y, color, count, 6.0, 0.26);
++        this.spawnRing(x, y, color, ev.move === 'special' ? 3.8 : 2.1, 0.22);
++      } else if (ev.type === 'GUARD') {
++        this.spawnBurst(x, y, 0x38bdf8, 8, 4.2, 0.2);
++        this.spawnRing(x, y, 0x22d3ee, 1.8, 0.18);
++      }
++    }
+   }
+ 
+-  public update(_dt: number): void {
+-    // Starter VFX stub
++  private spawnBurst(
++    x: number,
++    y: number,
++    color: number,
++    count: number,
++    speed: number,
++    ttl: number
++  ): void {
++    for (let i = 0; i < count; i++) {
++      const mat = new THREE.MeshBasicMaterial({
++        color,
++        transparent: true,
++        opacity: 1,
++      });
++      const mesh = new THREE.Mesh(this.sparkGeo, mat);
++      mesh.position.set(x, y, 0.25);
++
++      const angle = this.nextRand() * Math.PI * 2;
++      const mag = (0.35 + this.nextRand() * 0.65) * speed;
++      this.group.add(mesh);
++      this.sparks.push({
++        mesh,
++        vx: Math.cos(angle) * mag,
++        vy: Math.sin(angle) * mag + 1.4,
++        vz: (this.nextRand() - 0.5) * 3.0,
++        age: 0,
++        ttl,
++      });
++    }
++  }
++
++  private spawnRing(
++    x: number,
++    y: number,
++    color: number,
++    maxScale: number,
++    ttl: number
++  ): void {
++    const mat = new THREE.MeshBasicMaterial({
++      color,
++      side: THREE.DoubleSide,
++      transparent: true,
++      opacity: 0.9,
++    });
++    const mesh = new THREE.Mesh(this.ringGeo, mat);
++    mesh.position.set(x, y, 0.32);
++    this.group.add(mesh);
++    this.rings.push({ mesh, mat, age: 0, ttl, maxScale });
++  }
++
++  public update(dt: number): void {
++    for (let i = this.sparks.length - 1; i >= 0; i--) {
++      const p = this.sparks[i];
++      p.age += dt;
++      if (p.age >= p.ttl) {
++        this.group.remove(p.mesh);
++        (p.mesh.material as THREE.Material).dispose();
++        this.sparks.splice(i, 1);
++        continue;
++      }
++      p.vy -= 18 * dt;
++      p.mesh.position.x += p.vx * dt;
++      p.mesh.position.y += p.vy * dt;
++      p.mesh.position.z += p.vz * dt;
++      p.mesh.rotation.x += 9 * dt;
++      p.mesh.rotation.y += 11 * dt;
++      const ratio = 1 - p.age / p.ttl;
++      p.mesh.scale.setScalar(Math.max(0.1, ratio));
++      (p.mesh.material as THREE.MeshBasicMaterial).opacity = ratio;
++    }
++
++    for (let i = this.rings.length - 1; i >= 0; i--) {
++      const r = this.rings[i];
++      r.age += dt;
++      if (r.age >= r.ttl) {
++        this.group.remove(r.mesh);
++        r.mat.dispose();
++        this.rings.splice(i, 1);
++        continue;
++      }
++      const t = r.age / r.ttl;
++      r.mesh.scale.setScalar(0.5 + t * r.maxScale);
++      r.mat.opacity = (1 - t) * 0.9;
++    }
+   }
+ }
+diff --git a/starter/src/ui/hudView.ts b/solution/src/ui/hudView.ts
+index 2481b68..a2f7485 100644
+--- a/starter/src/ui/hudView.ts
++++ b/solution/src/ui/hudView.ts
+@@ -1,4 +1,4 @@
+-import type { FighterInput, MatchState } from '../core/types';
++import type { CombatEvent, FighterInput, MatchState } from '../core/types';
+ 
+ export interface HudActions {
+   onStart: () => void;
+@@ -33,6 +33,11 @@ export class HudView {
+   private readonly justPressed = new Set<string>();
+   private lastDirTap: { dir: 'left' | 'right'; timeMs: number } | null = null;
+   private dashTapTriggered = false;
++  private bannerFramesLeft = 0;
++  private bannerText = '';
++  private bannerTone: 'cyan' | 'gold' | 'crimson' = 'cyan';
++  private p1TrailPct = 100;
++  private p2TrailPct = 100;
+   private actions: HudActions;
+ 
+   constructor(root: HTMLElement, actions: HudActions) {
+@@ -194,16 +199,56 @@ export class HudView {
+     return input;
+   }
+ 
++  public notifyEvents(events: CombatEvent[], round: number): void {
++    for (const ev of events) {
++      if (ev.type === 'PARRY') {
++        this.showBanner(`${ev.actor} PERFECT PARRY! +25`, 'gold', 54);
++      } else if (ev.type === 'OVERDRIVE') {
++        this.showBanner(`${ev.actor} OVERDRIVE LANCE!`, 'gold', 48);
++      } else if ((ev.type === 'HIT' || ev.type === 'LAUNCH') && (ev.comboHits ?? 0) >= 2) {
++        const scaleLabel = ev.comboHits === 2 ? '0.85x' : '0.70x';
++        this.showBanner(`${ev.actor} COMBO x${ev.comboHits} (${scaleLabel})`, 'cyan', 46);
++      } else if (ev.type === 'GUARD') {
++        this.showBanner('DIRECTIONAL GUARD (-75%)', 'cyan', 26);
++      } else if (ev.type === 'KO') {
++        this.showBanner(`K.O.! ${ev.actor ? `${ev.actor} TAKES ROUND` : 'DOUBLE K.O.'}`, 'crimson', 75);
++      } else if (ev.type === 'TIMEOUT') {
++        this.showBanner('TIME OVER!', 'gold', 65);
++      } else if (ev.type === 'ROUND_START') {
++        this.showBanner(`ROUND ${round} — READY`, 'gold', 55);
++      } else if (ev.type === 'FIGHT_START') {
++        this.showBanner('FIGHT!', 'cyan', 36);
++      } else if (ev.type === 'REMATCH') {
++        this.p1TrailPct = 100;
++        this.p2TrailPct = 100;
++      }
++    }
++    if (this.bannerFramesLeft > 0) {
++      this.bannerFramesLeft -= 1;
++    }
++  }
++
++  private showBanner(text: string, tone: 'cyan' | 'gold' | 'crimson', frames: number): void {
++    this.bannerText = text;
++    this.bannerTone = tone;
++    this.bannerFramesLeft = frames;
++  }
++
+   public update(state: MatchState): void {
+     const p1Pct = Math.max(0, Math.min(100, (state.p1.hp / state.p1.maxHp) * 100));
+     const p2Pct = Math.max(0, Math.min(100, (state.p2.hp / state.p2.maxHp) * 100));
++    this.p1TrailPct = Math.max(p1Pct, this.p1TrailPct - 0.55);
++    this.p2TrailPct = Math.max(p2Pct, this.p2TrailPct - 0.55);
++    if (p1Pct > this.p1TrailPct) this.p1TrailPct = p1Pct;
++    if (p2Pct > this.p2TrailPct) this.p2TrailPct = p2Pct;
++
+     this.p1HpFill.style.width = `${p1Pct}%`;
+-    this.p1HpTrail.style.width = `${p1Pct}%`;
++    this.p1HpTrail.style.width = `${this.p1TrailPct}%`;
+     this.p2HpFill.style.width = `${p2Pct}%`;
+-    this.p2HpTrail.style.width = `${p2Pct}%`;
++    this.p2HpTrail.style.width = `${this.p2TrailPct}%`;
+ 
+-    this.p1HpText.textContent = `HP ${Math.ceil(state.p1.hp)} / ${state.p1.maxHp}`;
+-    this.p2HpText.textContent = `HP ${Math.ceil(state.p2.hp)} / ${state.p2.maxHp}`;
++    this.p1HpText.textContent = `HP ${state.p1.hp.toFixed(state.p1.hp % 1 === 0 ? 0 : 1)} / ${state.p1.maxHp}`;
++    this.p2HpText.textContent = `HP ${state.p2.hp.toFixed(state.p2.hp % 1 === 0 ? 0 : 1)} / ${state.p2.maxHp}`;
+ 
+     const p1Meter = Math.floor(state.p1.meter);
+     const p2Meter = Math.floor(state.p2.meter);
+@@ -217,22 +262,31 @@ export class HudView {
+     this.p1Pips.forEach((pip, idx) => pip.classList.toggle('won', idx < state.p1RoundsWon));
+     this.p2Pips.forEach((pip, idx) => pip.classList.toggle('won', idx < state.p2RoundsWon));
+ 
+-    this.roundText.textContent = `ROUND ${state.round}`;
++    this.roundText.textContent = `ROUND ${state.round} • AI:${state.aiMode}`;
+     this.timerText.textContent = String(Math.ceil(state.roundTimerFrames / 60)).padStart(2, '0');
+ 
++    if (state.paused) {
++      this.bannerEl.textContent = 'PAUSED — PRESS [P] TO RESUME';
++      this.bannerEl.className = 'callout-banner visible gold';
++    } else if (this.bannerFramesLeft > 0) {
++      this.bannerEl.textContent = this.bannerText;
++      this.bannerEl.className = `callout-banner visible ${this.bannerTone === 'cyan' ? '' : this.bannerTone}`.trim();
++    } else {
++      this.bannerEl.className = 'callout-banner';
++    }
++
+     if (state.phase === 'TITLE') {
+       this.modalWrap.style.display = 'block';
+       this.modalTitle.textContent = 'MECHA ARENA';
+       this.modalSub.textContent =
+-        'Starter Scaffold Ready — Implement src/core/combatCore.ts & aiBrain.ts to unlock 60Hz combat.';
++        '2.5D Deterministic 60Hz Mecha Duel • Timed 4f Parry (+25% Meter & Stagger) • 3-Hit Scaled Cancels • 8f Dash i-Frames • Best of 3';
+       this.modalBtn.textContent = 'ENGAGE [ENTER]';
+       this.modalBtn.dataset.mode = 'start';
+-      this.bannerEl.classList.remove('visible');
+     } else if (state.phase === 'MATCH_END') {
+       this.modalWrap.style.display = 'block';
+-      this.modalTitle.textContent = `${state.matchWinner ?? 'P1'} VICTORY`;
+-      this.modalSub.textContent = `Final Score: ${state.p1RoundsWon} - ${state.p2RoundsWon} • Press R or click below for a clean rematch.`;
+-      this.modalBtn.textContent = 'REMATCH [R]';
++      this.modalTitle.textContent = `${state.matchWinner ?? 'P1'} WINS MATCH`;
++      this.modalSub.textContent = `Best-of-3 Final Score: ${state.p1RoundsWon} - ${state.p2RoundsWon} • Parries Landed: ${state.p1.parriesLanded} • Press [R] for Clean Rematch`;
++      this.modalBtn.textContent = 'CLEAN REMATCH [R]';
+       this.modalBtn.dataset.mode = 'rematch';
+     } else {
+       this.modalWrap.style.display = 'none';

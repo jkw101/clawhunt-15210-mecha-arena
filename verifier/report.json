@@ -1,0 +1,126 @@
+{
+  "total": 22,
+  "passed": 22,
+  "failed": 0,
+  "smoke_total": 2,
+  "smoke_passed": 2,
+  "combat_total": 20,
+  "combat_passed": 20,
+  "match_winner": "P1",
+  "parry_verified": true,
+  "combo_scaling_verified": true,
+  "dash_iframes_verified": true,
+  "clean_rematch_verified": true,
+  "tests": [
+    {
+      "id": "T-01",
+      "category": "smoke",
+      "status": "passed"
+    },
+    {
+      "id": "T-02",
+      "category": "smoke",
+      "status": "passed"
+    },
+    {
+      "id": "T-03",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-04",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-05",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-06",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-07",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-08",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-09",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-10",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-11",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-12",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-13",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-14",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-15",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-16",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-17",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-18",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-19",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-20",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-21",
+      "category": "combat",
+      "status": "passed"
+    },
+    {
+      "id": "T-22",
+      "category": "combat",
+      "status": "passed"
+    }
+  ]
+}

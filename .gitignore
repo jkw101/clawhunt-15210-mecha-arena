@@ -1,0 +1,21 @@
+# Dependencies & build outputs
+node_modules/
+starter/node_modules/
+solution/node_modules/
+verifier/node_modules/
+starter/dist/
+solution/dist/
+verifier/dist/
+
+# Logs & OS artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+
+# Environment & editor local files
+.env
+.env.*
+.vscode/
+.idea/
