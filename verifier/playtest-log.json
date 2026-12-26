@@ -1,58 +1,80 @@
 {
   "suite": "mecha-arena-playtest-trajectory",
+  "timestamp": "2026-12-26T16:34:55.133Z",
+  "node_version": "v24.21.0",
   "all_flows_verified": true,
   "blocking_defects": 0,
-  "rubric_total_score": 100,
+  "headless_core_score": 85,
+  "headless_core_max": 85,
+  "browser_r01_max": 15,
+  "browser_r01_status": "requires_independent_browser_check",
   "rubric_pass_threshold": 85,
-  "rubric_passed": true,
+  "headless_threshold_met": true,
   "rubric_breakdown": [
     {
       "id": "R-01",
       "dimension": "Three.js 3D Arena & Articulated Mecha Rendering (0 console/WebGL/404 errors)",
       "max": 15,
-      "score": 15
+      "score": null,
+      "verification_mode": "external_headless_browser_required",
+      "verified": null,
+      "note": "Node SSR cannot execute WebGL or inspect browser console/network logs; verify independently via headless Chromium against solution preview."
     },
     {
       "id": "R-02",
       "dimension": "60Hz Movement, Gravity, [-10, 10] Bounds & Auto-Facing",
       "max": 10,
-      "score": 10
+      "score": 10,
+      "verification_mode": "headless_60hz_replay",
+      "verified": true
     },
     {
       "id": "R-03",
       "dimension": "4-Move Frame Data, Single-Hit Guard & 4f Hitstop",
       "max": 15,
-      "score": 15
+      "score": 15,
+      "verification_mode": "headless_60hz_replay",
+      "verified": true
     },
     {
       "id": "R-04",
       "dimension": "3-Hit Combo Cancel & 1.0x/0.85x/0.70x Scaling",
       "max": 15,
-      "score": 15
+      "score": 15,
+      "verification_mode": "headless_60hz_replay",
+      "verified": true
     },
     {
       "id": "R-05",
       "dimension": "Directional Guard (75%) & Timed Parry (4f)",
       "max": 15,
-      "score": 15
+      "score": 15,
+      "verification_mode": "headless_60hz_replay",
+      "verified": true
     },
     {
       "id": "R-06",
       "dimension": "Tactical Dash 8f Invulnerability",
       "max": 10,
-      "score": 10
+      "score": 10,
+      "verification_mode": "headless_60hz_replay",
+      "verified": true
     },
     {
       "id": "R-07",
       "dimension": "Best-of-3 Rounds, 99s Clock & Multi-State AI",
       "max": 10,
-      "score": 10
+      "score": 10,
+      "verification_mode": "headless_60hz_replay",
+      "verified": true
     },
     {
       "id": "R-08",
       "dimension": "Lifecycle Phases, Pause Freeze & Clean Rematch",
       "max": 10,
-      "score": 10
+      "score": 10,
+      "verification_mode": "headless_60hz_replay",
+      "verified": true
     }
   ],
   "flows": [

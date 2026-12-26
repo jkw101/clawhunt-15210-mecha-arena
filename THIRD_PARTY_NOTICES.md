@@ -19,7 +19,7 @@ All npm dependencies declared in `starter/package.json`, `solution/package.json`
 | :--- | :--- | :--- | :--- | :--- |
 | `three` | `0.172.0` | `starter`, `solution` | MIT | https://github.com/mrdoob/three.js |
 | `@types/three` | `0.172.0` | `starter`, `solution` | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
-| `vite` | `6.2.0` | `starter`, `solution` | MIT | https://github.com/vitejs/vite |
+| `vite` | `6.2.0` | `starter`, `solution`, `verifier` | MIT | https://github.com/vitejs/vite |
 | `typescript` | `5.8.2` | `starter`, `solution`, `verifier` | Apache-2.0 | https://github.com/microsoft/TypeScript |
 | `vitest` | `3.0.9` | `verifier` | MIT | https://github.com/vitest-dev/vitest |
 

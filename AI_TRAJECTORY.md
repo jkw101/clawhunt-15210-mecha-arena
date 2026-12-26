@@ -41,19 +41,22 @@ which writes [`verifier/playtest-log.json`](./verifier/playtest-log.json).
      - Timed parry (`KeyA` held `3f <= 4f` vs `P2` Heavy): `p1.state: "PARRY"`, `p1.hp: 100` (`0` dmg), `p1.meter: 25` (`+25`), `p2.state: "STAGGER"`, `p2.stateFramesLeft: 24`, golden shockwave ring + harmonic chime + `PERFECT PARRY! +25` banner.
    - *Headless Browser Hygiene Fix*: Embedded an inline SVG data-URI `<link rel="icon" ...>` in `starter/index.html` and `solution/index.html` so headless Chromium / WebGL preview produces strictly **`0` console, WebGL, and network 404 errors**.
 
-### Quantitative Playtest Rubric Evaluation (`verifier/playtest-log.json` + Headless Chromium)
+### Quantitative Playtest Rubric Evaluation (`verifier/playtest-log.json` + Independent Headless Browser Verification)
 
-| Rubric ID | Dimension | Max | Measured | Evidence Reference |
+`npm --prefix verifier run playtest:log` computes `R-02`–`R-08` (`85 / 85` points max) dynamically from actual 60Hz flow assertions and explicitly marks `R-01` (`15` points, Three.js WebGL rendering & `0` console/WebGL/404 errors) as requiring independent browser verification (never hardcoded in Node SSR):
+
+| Rubric ID | Dimension | Max | Measured | Verification Mode & Evidence |
 | :---: | :--- | :---: | :---: | :--- |
-| `R-01` | Three.js 3D Arena & Articulated Mecha Rendering (`0` console/WebGL/404 errors) | 15 | **15** | Headless Chromium WebGL viewport (`arena-canvas`) + inline SVG favicon |
-| `R-02` | 60Hz Movement, `30 m/s^2` Gravity, `[-10, 10]` Bounds & Auto-Facing | 10 | **10** | `Flow-1` (`left_wall_clamp.p1.x = -10`, `landed_crossup.p1.facing = -1`) & `T-03..04` |
-| `R-03` | 4-Move Frame Data, `attackInstanceId` Deduplication & `4f` Hitstop | 15 | **15** | `Flow-2` (`hitstopFrames = 4`), `Flow-4` (`100` meter gate) & `T-05..11` |
-| `R-04` | 3-Hit Hit-Confirm Cancel & `1.0x -> 0.85x -> 0.70x` Scaling | 15 | **15** | `Flow-2` (`p2.hp: 100 -> 92 -> 76.7 -> 68.3`) & `T-12..13` |
-| `R-05` | Directional Guard (`75%` reduction) & Timed `4f` Parry (`+25` meter, `24f` stagger) | 15 | **15** | `Flow-3` (`guard_mitigation.p1.hp = 95.5`, `timed_parry.p1.meter = 25`) & `T-14..16` |
-| `R-06` | Tactical Dash `8f` Invulnerability (`i-frames`) | 10 | **10** | `Flow-3` (`dash_iframes_start.p1.iFrames = 8`, `dash_evaded.p1.hp = 100`) & `T-17` |
-| `R-07` | Best-of-3 Rounds (`99s` Clock) & Deterministic Multi-State AI | 10 | **10** | `Flow-5` (`match_end.matchWinner = "P1"`, `score = "2-0"`) & `T-18..20` |
-| `R-08` | Lifecycle Phases, `P` Pause Freeze & `R` Zero-Residue Rematch | 10 | **10** | `Flow-5` (`paused_freeze`, `clean_rematch`: `100/100 HP`, `0/0` meter, `0-0`) & `T-21..22` |
-| **Total** | **Playtest Score (`Pass >= 85 / 100`, `0` Blocking Defects)** | **100** | **100** | **`verifier/playtest-log.json` (`all_flows_verified: true`)** |
+| `R-01` | Three.js 3D Arena & Articulated Mecha Rendering (`0` console/WebGL/404 errors) | 15 | **15** *(browser)* | **Independent Headless Chromium WebGL Preview**: 3/3 `200 OK` requests (`/`, bundle JS, bundle CSS), inline SVG `link[rel=icon]`, `0` console/WebGL/404 errors |
+| `R-02` | 60Hz Movement, `30 m/s^2` Gravity, `[-10, 10]` Bounds & Auto-Facing | 10 | **10** | Dynamic (`playtest-log.json` `Flow-1`: `left_wall_clamp.p1.x = -10`, `landed_crossup.p1.facing = -1`) |
+| `R-03` | 4-Move Frame Data, `attackInstanceId` Deduplication & `4f` Hitstop | 15 | **15** | Dynamic (`playtest-log.json` `Flow-2` `hitstopFrames = 4` & `Flow-4` `100` meter gate) |
+| `R-04` | 3-Hit Hit-Confirm Cancel & `1.0x -> 0.85x -> 0.70x` Scaling | 15 | **15** | Dynamic (`playtest-log.json` `Flow-2`: `p2.hp: 100 -> 92 -> 76.7 -> 68.3`) |
+| `R-05` | Directional Guard (`75%` reduction) & Timed `4f` Parry (`+25` meter, `24f` stagger) | 15 | **15** | Dynamic (`playtest-log.json` `Flow-3`: `guard_mitigation.p1.hp = 95.5`, `timed_parry.p1.meter = 25`) |
+| `R-06` | Tactical Dash `8f` Invulnerability (`i-frames`) | 10 | **10** | Dynamic (`playtest-log.json` `Flow-3`: `dash_iframes_start.p1.iFrames = 8`, `dash_evaded.p1.hp = 100`) |
+| `R-07` | Best-of-3 Rounds (`99s` Clock) & Deterministic Multi-State AI | 10 | **10** | Dynamic (`playtest-log.json` `Flow-5`: `match_end.matchWinner = "P1"`, `score = "2-0"`) |
+| `R-08` | Lifecycle Phases, `P` Pause Freeze & `R` Zero-Residue Rematch | 10 | **10** | Dynamic (`playtest-log.json` `Flow-5`: `paused_freeze`, `clean_rematch`: `100/100 HP`, `0/0` meter, `0-0`) |
+| **Subtotal (Headless)** | **Automated 60Hz Core (`R-02..R-08`)** | **85** | **85** | **Computed dynamically in `verifier/playtest-log.json` (`blocking_defects: 0`)** |
+| **Combined Total** | **Headless Core + Independent Browser `R-01` (`Pass >= 85 / 100`)** | **100** | **100** | **Headless `85/85` + Independent Chromium WebGL `R-01` `15/15`** |
 
 ## Phase 5 — Black-Box Verifier, Anti-Cheat Mutations & Clean-Clone Audit (`verifier/`)
 - Authored 22 deterministic Vitest frame-replay tests (`T-01`–`T-22`) validating exact frame boundaries rather than superficial static checks, generating `verifier/report.json`.

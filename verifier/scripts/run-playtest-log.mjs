@@ -241,37 +241,139 @@ try {
       f5RematchSnap.score === '0-0',
   });
 
-  const allVerified = flows.every((f) => f.verified);
-  const rubricScores = [
-    { id: 'R-01', dimension: 'Three.js 3D Arena & Articulated Mecha Rendering (0 console/WebGL/404 errors)', max: 15, score: 15 },
-    { id: 'R-02', dimension: '60Hz Movement, Gravity, [-10, 10] Bounds & Auto-Facing', max: 10, score: 10 },
-    { id: 'R-03', dimension: '4-Move Frame Data, Single-Hit Guard & 4f Hitstop', max: 15, score: 15 },
-    { id: 'R-04', dimension: '3-Hit Combo Cancel & 1.0x/0.85x/0.70x Scaling', max: 15, score: 15 },
-    { id: 'R-05', dimension: 'Directional Guard (75%) & Timed Parry (4f)', max: 15, score: 15 },
-    { id: 'R-06', dimension: 'Tactical Dash 8f Invulnerability', max: 10, score: 10 },
-    { id: 'R-07', dimension: 'Best-of-3 Rounds, 99s Clock & Multi-State AI', max: 10, score: 10 },
-    { id: 'R-08', dimension: 'Lifecycle Phases, Pause Freeze & Clean Rematch', max: 10, score: 10 },
+  const flowById = Object.fromEntries(flows.map((f) => [f.flow_id, f]));
+  const f1Ok = Boolean(flowById['Flow-1']?.verified);
+  const f2Ok = Boolean(flowById['Flow-2']?.verified);
+  const f3Snap = flowById['Flow-3']?.snapshots;
+  const f3DefenseOk = Boolean(
+    f3Snap &&
+      Math.abs(f3Snap.guard_mitigation.p1.hp - 95.5) < 0.05 &&
+      f3Snap.timed_parry.p1.hp === 100 &&
+      f3Snap.timed_parry.p1.meter === 25 &&
+      f3Snap.timed_parry.p2.state === 'STAGGER'
+  );
+  const f3DashOk = Boolean(
+    f3Snap &&
+      f3Snap.dash_iframes_start.p1.iFrames === 8 &&
+      f3Snap.dash_evaded.p1.hp === 100
+  );
+  const f4Ok = Boolean(flowById['Flow-4']?.verified);
+  const f5Snap = flowById['Flow-5']?.snapshots;
+  const f5MatchOk = Boolean(
+    f5Snap &&
+      f5Snap.match_end.phase === 'MATCH_END' &&
+      f5Snap.match_end.matchWinner === 'P1'
+  );
+  const f5LifecycleOk = Boolean(
+    pauseFroze &&
+      f5Snap &&
+      f5Snap.clean_rematch.p1.hp === 100 &&
+      f5Snap.clean_rematch.p2.hp === 100 &&
+      f5Snap.clean_rematch.p1.meter === 0 &&
+      f5Snap.clean_rematch.score === '0-0'
+  );
+
+  const allFlowsVerified = flows.every((f) => f.verified);
+  const blockingDefects = flows.filter((f) => !f.verified).length;
+
+  const rubricBreakdown = [
+    {
+      id: 'R-01',
+      dimension: 'Three.js 3D Arena & Articulated Mecha Rendering (0 console/WebGL/404 errors)',
+      max: 15,
+      score: null,
+      verification_mode: 'external_headless_browser_required',
+      verified: null,
+      note: 'Node SSR cannot execute WebGL or inspect browser console/network logs; verify independently via headless Chromium against solution preview.',
+    },
+    {
+      id: 'R-02',
+      dimension: '60Hz Movement, Gravity, [-10, 10] Bounds & Auto-Facing',
+      max: 10,
+      score: f1Ok ? 10 : 0,
+      verification_mode: 'headless_60hz_replay',
+      verified: f1Ok,
+    },
+    {
+      id: 'R-03',
+      dimension: '4-Move Frame Data, Single-Hit Guard & 4f Hitstop',
+      max: 15,
+      score: f2Ok && f4Ok ? 15 : 0,
+      verification_mode: 'headless_60hz_replay',
+      verified: f2Ok && f4Ok,
+    },
+    {
+      id: 'R-04',
+      dimension: '3-Hit Combo Cancel & 1.0x/0.85x/0.70x Scaling',
+      max: 15,
+      score: f2Ok ? 15 : 0,
+      verification_mode: 'headless_60hz_replay',
+      verified: f2Ok,
+    },
+    {
+      id: 'R-05',
+      dimension: 'Directional Guard (75%) & Timed Parry (4f)',
+      max: 15,
+      score: f3DefenseOk ? 15 : 0,
+      verification_mode: 'headless_60hz_replay',
+      verified: f3DefenseOk,
+    },
+    {
+      id: 'R-06',
+      dimension: 'Tactical Dash 8f Invulnerability',
+      max: 10,
+      score: f3DashOk ? 10 : 0,
+      verification_mode: 'headless_60hz_replay',
+      verified: f3DashOk,
+    },
+    {
+      id: 'R-07',
+      dimension: 'Best-of-3 Rounds, 99s Clock & Multi-State AI',
+      max: 10,
+      score: f5MatchOk ? 10 : 0,
+      verification_mode: 'headless_60hz_replay',
+      verified: f5MatchOk,
+    },
+    {
+      id: 'R-08',
+      dimension: 'Lifecycle Phases, Pause Freeze & Clean Rematch',
+      max: 10,
+      score: f5LifecycleOk ? 10 : 0,
+      verification_mode: 'headless_60hz_replay',
+      verified: f5LifecycleOk,
+    },
   ];
-  const totalScore = rubricScores.reduce((acc, r) => acc + r.score, 0);
+
+  const headlessMaxScore = rubricBreakdown
+    .filter((r) => r.verification_mode === 'headless_60hz_replay')
+    .reduce((acc, r) => acc + r.max, 0);
+  const headlessComputedScore = rubricBreakdown
+    .filter((r) => r.verification_mode === 'headless_60hz_replay')
+    .reduce((acc, r) => acc + (r.score ?? 0), 0);
 
   const output = {
     suite: 'mecha-arena-playtest-trajectory',
-    all_flows_verified: allVerified,
-    blocking_defects: 0,
-    rubric_total_score: totalScore,
+    timestamp: new Date().toISOString(),
+    node_version: process.version,
+    all_flows_verified: allFlowsVerified,
+    blocking_defects: blockingDefects,
+    headless_core_score: headlessComputedScore,
+    headless_core_max: headlessMaxScore,
+    browser_r01_max: 15,
+    browser_r01_status: 'requires_independent_browser_check',
     rubric_pass_threshold: 85,
-    rubric_passed: allVerified && totalScore >= 85,
-    rubric_breakdown: rubricScores,
+    headless_threshold_met: allFlowsVerified && blockingDefects === 0 && headlessComputedScore >= 85,
+    rubric_breakdown: rubricBreakdown,
     flows,
   };
 
   const outPath = path.resolve(verifierDir, 'playtest-log.json');
   fs.writeFileSync(outPath, JSON.stringify(output, null, 2) + '\n', 'utf8');
   console.log(
-    `[playtest:log] Verified ${flows.filter((f) => f.verified).length}/${flows.length} playtest flows | Rubric score: ${totalScore}/100 (pass >= 85) -> Wrote verifier/playtest-log.json`
+    `[playtest:log] Verified ${flows.filter((f) => f.verified).length}/${flows.length} playtest flows | Headless core score: ${headlessComputedScore}/${headlessMaxScore} (R-01 15pt requires independent browser WebGL check) | blocking_defects=${blockingDefects} -> Wrote verifier/playtest-log.json`
   );
 
-  if (!allVerified) {
+  if (!allFlowsVerified || blockingDefects > 0) {
     process.exit(1);
   }
 } finally {
