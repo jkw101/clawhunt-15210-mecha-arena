@@ -50,10 +50,12 @@ This matrix maps every requirement in [`TASK.md`](./TASK.md) (`REQ-01`–`REQ-08
 
 ## 3. Anti-Cheat Negative Mutation Suite (`npm --prefix verifier run test:mutations`)
 
+Machine-generated and cross-checked against [`verifier/mutations-report.json`](./verifier/mutations-report.json) by `npm --prefix verifier run check:hygiene`:
+
 | Mutant ID | Injected Fault | Target Defect Class | Catching Tests | Required Verifier Outcome |
 | :---: | :--- | :--- | :--- | :---: |
-| **`M1`** | Disable `attackInstanceId` hit deduplication | Single swing drains HP on every active frame | `T-05`, `T-10`, `T-13` | Verifier **FAILS** (Mutant Caught) |
-| **`M2`** | Break `4f` parry window check (`PARRY_WINDOW_FRAMES` bypassed) | Missing parry or infinite auto-parry on hold | `T-15`, `T-16` | Verifier **FAILS** (Mutant Caught) |
+| **`M1`** | Disable `attackInstanceId` hit deduplication | Single swing drains HP on every active frame | `T-07`, `T-10`, `T-19` | Verifier **FAILS** (Mutant Caught) |
+| **`M2`** | Break `4f` parry window check (`<= 999` unconditional auto-parry) | Sustained guard illegally triggers 0-dmg auto-parry | `T-14`, `T-16` | Verifier **FAILS** (Mutant Caught) |
 | **`M3`** | Remove `meter >= 100` gate on `Overdrive Special` | Free `32 dmg` ultimate at `0` meter | `T-09` | Verifier **FAILS** (Mutant Caught) |
 | **`M4`** | Leave prior `hp` / `roundsWon` unreset in `resetMatch` | Dirty state leaking across rematches | `T-22` | Verifier **FAILS** (Mutant Caught) |
 

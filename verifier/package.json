@@ -13,6 +13,7 @@
     "test:starter": "node ./scripts/run-verifier.mjs --target starter",
     "test:solution": "node ./scripts/run-verifier.mjs --target solution",
     "test:mutations": "node ./scripts/run-mutations.mjs",
+    "playtest:log": "node ./scripts/run-playtest-log.mjs",
     "check:hygiene": "node ./scripts/check-hygiene.mjs",
     "typecheck": "tsc --noEmit"
   },

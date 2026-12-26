@@ -20,6 +20,9 @@ const REQUIRED_FILES = [
   'solution/package-lock.json',
   'verifier/package.json',
   'verifier/package-lock.json',
+  'verifier/report.json',
+  'verifier/mutations-report.json',
+  'verifier/playtest-log.json',
 ];
 
 const FORBIDDEN_BINARY_EXTS = new Set([
@@ -118,6 +121,24 @@ function walk(dir) {
 }
 
 walk(repoRoot);
+
+// Cross-check VERIFICATION_MATRIX.md catching test IDs against verifier/mutations-report.json
+const mutReportPath = path.join(repoRoot, 'verifier/mutations-report.json');
+const matrixPath = path.join(repoRoot, 'VERIFICATION_MATRIX.md');
+if (fs.existsSync(mutReportPath) && fs.existsSync(matrixPath)) {
+  const mutReport = JSON.parse(fs.readFileSync(mutReportPath, 'utf8'));
+  const matrixMd = fs.readFileSync(matrixPath, 'utf8');
+  for (const m of mutReport.mutants || []) {
+    const expectedCell = (m.caught_by || []).map((id) => `\`${id}\``).join(', ');
+    const rowRe = new RegExp(`\\|\\s*\\*\\*\`${m.id}\`\\*\\*\\s*\\|[^\\n]+`);
+    const rowMatch = matrixMd.match(rowRe);
+    if (!rowMatch || !rowMatch[0].includes(expectedCell)) {
+      violations.push(
+        `VERIFICATION_MATRIX.md row for ${m.id} out of sync with verifier/mutations-report.json (expected: ${expectedCell})`
+      );
+    }
+  }
+}
 
 if (violations.length > 0) {
   console.error('[hygiene] FAILED with violations:');

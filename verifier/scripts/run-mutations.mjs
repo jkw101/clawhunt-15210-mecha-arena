@@ -131,13 +131,28 @@ for (const mutant of MUTANTS) {
         `[FAIL] ${mutant.id} (${mutant.name}): SURVIVED! Anti-cheat test gap detected.`
       );
     }
-    summaryRows.push({ id: mutant.id, name: mutant.name, caught, failedIds });
+    summaryRows.push({
+      id: mutant.id,
+      name: mutant.name,
+      description: mutant.description,
+      caught,
+      caught_by: failedIds,
+    });
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
-console.log(`\n[mutations] Summary: ${caughtCount}/${MUTANTS.length} anti-cheat mutants caught.`);
+const mutationsReport = {
+  total_mutants: MUTANTS.length,
+  caught_mutants: caughtCount,
+  passed: caughtCount === MUTANTS.length,
+  mutants: summaryRows,
+};
+const reportPath = path.resolve(verifierDir, 'mutations-report.json');
+fs.writeFileSync(reportPath, JSON.stringify(mutationsReport, null, 2) + '\n', 'utf8');
+
+console.log(`\n[mutations] Summary: ${caughtCount}/${MUTANTS.length} anti-cheat mutants caught. Wrote verifier/mutations-report.json`);
 if (caughtCount !== MUTANTS.length) {
   process.exit(1);
 }

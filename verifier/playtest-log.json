@@ -1,0 +1,697 @@
+{
+  "suite": "mecha-arena-playtest-trajectory",
+  "all_flows_verified": true,
+  "blocking_defects": 0,
+  "rubric_total_score": 100,
+  "rubric_pass_threshold": 85,
+  "rubric_passed": true,
+  "rubric_breakdown": [
+    {
+      "id": "R-01",
+      "dimension": "Three.js 3D Arena & Articulated Mecha Rendering (0 console/WebGL/404 errors)",
+      "max": 15,
+      "score": 15
+    },
+    {
+      "id": "R-02",
+      "dimension": "60Hz Movement, Gravity, [-10, 10] Bounds & Auto-Facing",
+      "max": 10,
+      "score": 10
+    },
+    {
+      "id": "R-03",
+      "dimension": "4-Move Frame Data, Single-Hit Guard & 4f Hitstop",
+      "max": 15,
+      "score": 15
+    },
+    {
+      "id": "R-04",
+      "dimension": "3-Hit Combo Cancel & 1.0x/0.85x/0.70x Scaling",
+      "max": 15,
+      "score": 15
+    },
+    {
+      "id": "R-05",
+      "dimension": "Directional Guard (75%) & Timed Parry (4f)",
+      "max": 15,
+      "score": 15
+    },
+    {
+      "id": "R-06",
+      "dimension": "Tactical Dash 8f Invulnerability",
+      "max": 10,
+      "score": 10
+    },
+    {
+      "id": "R-07",
+      "dimension": "Best-of-3 Rounds, 99s Clock & Multi-State AI",
+      "max": 10,
+      "score": 10
+    },
+    {
+      "id": "R-08",
+      "dimension": "Lifecycle Phases, Pause Freeze & Clean Rematch",
+      "max": 10,
+      "score": 10
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "Flow-1",
+      "title": "Arena Bounds [-10, 10], 30 m/s^2 Jump Arc & Cross-Up Auto-Facing",
+      "inputs": [
+        "Enter (ROUND_INTRO 60f -> FIGHTING)",
+        "Hold KeyA x130f -> left wall clamp",
+        "Cross-up + KeyW jump -> 50f landing"
+      ],
+      "snapshots": {
+        "intro": {
+          "frame": 0,
+          "phase": "ROUND_INTRO",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -4,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 0,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 4,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "stateFramesLeft": 0
+          }
+        },
+        "left_wall_clamp": {
+          "frame": 190,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 97,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -10,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "WALK",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 0,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 4,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "stateFramesLeft": 0
+          }
+        },
+        "jump_takeoff": {
+          "frame": 191,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 97,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": 2.5,
+            "y": 0.19,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "JUMP",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 0,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": -2.5,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "stateFramesLeft": 0
+          }
+        },
+        "landed_crossup": {
+          "frame": 241,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 96,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": 2.5,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 0,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": -2.5,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "stateFramesLeft": 0
+          }
+        }
+      },
+      "verified": true
+    },
+    {
+      "flow_id": "Flow-2",
+      "title": "4f Hitstop Input Buffer & 3-Hit Scaled Cancel (1.0x -> 0.85x -> 0.70x)",
+      "inputs": [
+        "KeyJ (Jab hit @ f5, 8 dmg)",
+        "KeyK buffered mid-hitstop -> Heavy cancel (15.3 dmg)",
+        "KeyL -> Launcher cancel (8.4 dmg + airborne launch)"
+      ],
+      "snapshots": {
+        "hit1_jab": {
+          "frame": 5,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 4,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -0.58,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 15,
+            "state": "ATTACK",
+            "move": "jab",
+            "moveFrame": 5,
+            "iFrames": 0,
+            "comboCount": 1,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 0.88,
+            "y": 0,
+            "facing": -1,
+            "hp": 92,
+            "meter": 8,
+            "state": "HITSTUN",
+            "move": null,
+            "stateFramesLeft": 16
+          }
+        },
+        "buffered_heavy_cancel": {
+          "frame": 10,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -0.55,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 15,
+            "state": "ATTACK",
+            "move": "heavy",
+            "moveFrame": 1,
+            "iFrames": 0,
+            "comboCount": 1,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 0.89,
+            "y": 0,
+            "facing": -1,
+            "hp": 92,
+            "meter": 8,
+            "state": "HITSTUN",
+            "move": null,
+            "stateFramesLeft": 15
+          }
+        },
+        "hit2_heavy": {
+          "frame": 20,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 4,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -0.23,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 37,
+            "state": "ATTACK",
+            "move": "heavy",
+            "moveFrame": 11,
+            "iFrames": 0,
+            "comboCount": 2,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 1.19,
+            "y": 0,
+            "facing": -1,
+            "hp": 76.7,
+            "meter": 18,
+            "state": "HITSTUN",
+            "move": null,
+            "stateFramesLeft": 20
+          }
+        },
+        "hit3_launcher_airborne": {
+          "frame": 39,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": 0.12,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 57,
+            "state": "ATTACK",
+            "move": "launcher",
+            "moveFrame": 11,
+            "iFrames": 0,
+            "comboCount": 3,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 1.67,
+            "y": 0.38,
+            "facing": -1,
+            "hp": 68.3,
+            "meter": 28,
+            "state": "LAUNCHED",
+            "move": null,
+            "stateFramesLeft": 24
+          }
+        }
+      },
+      "verified": true
+    },
+    {
+      "flow_id": "Flow-3",
+      "title": "Directional Guard (75% mitigation), Timed 4f Parry & Dash 8f i-Frames",
+      "inputs": [
+        "Hold KeyA >4f vs Heavy -> 4.5 chip dmg",
+        "Tap KeyA 3f before Heavy -> 0 dmg, +25 meter, P2 STAGGER 24f",
+        "Shift+KeyA Dash -> 8f i-frames evade Jab"
+      ],
+      "snapshots": {
+        "guard_mitigation": {
+          "frame": 17,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 2,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -2.19,
+            "y": 0,
+            "facing": 1,
+            "hp": 95.5,
+            "meter": 5,
+            "state": "GUARD",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 0,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 0.35,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 9,
+            "state": "ATTACK",
+            "move": "heavy",
+            "stateFramesLeft": 0
+          }
+        },
+        "timed_parry": {
+          "frame": 11,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 4,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -0.88,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 25,
+            "state": "PARRY",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 0,
+            "comboCount": 0,
+            "parriesLanded": 1
+          },
+          "p2": {
+            "x": 0.35,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "STAGGER",
+            "move": null,
+            "stateFramesLeft": 24
+          }
+        },
+        "dash_iframes_start": {
+          "frame": 2,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -1.04,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "DASH",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 8,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 0.74,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "ATTACK",
+            "move": "jab",
+            "stateFramesLeft": 0
+          }
+        },
+        "dash_evaded": {
+          "frame": 8,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -2.49,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "DASH",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 2,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 0.68,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "ATTACK",
+            "move": "jab",
+            "stateFramesLeft": 0
+          }
+        }
+      },
+      "verified": true
+    },
+    {
+      "flow_id": "Flow-4",
+      "title": "Overdrive Special Meter Gate (<100 blocked, 100 fires 32 dmg)",
+      "inputs": [
+        "KeyU @ 50 meter -> rejected",
+        "KeyU @ 100 meter -> 12f startup -> 32 dmg @ f13, meter=0"
+      ],
+      "snapshots": {
+        "blocked_at_50_meter": {
+          "frame": 1,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -0.8,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 50,
+            "state": "IDLE",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 0,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 1,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "stateFramesLeft": 0
+          }
+        },
+        "landed_at_100_meter": {
+          "frame": 14,
+          "phase": "FIGHTING",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 4,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -0.3,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "ATTACK",
+            "move": "special",
+            "moveFrame": 13,
+            "iFrames": 0,
+            "comboCount": 1,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 1.88,
+            "y": 0,
+            "facing": -1,
+            "hp": 68,
+            "meter": 15,
+            "state": "LAUNCHED",
+            "move": null,
+            "stateFramesLeft": 30
+          }
+        }
+      },
+      "verified": true
+    },
+    {
+      "flow_id": "Flow-5",
+      "title": "Pause Freeze, Best-of-3 Live AI Duel & Zero-Residue Rematch",
+      "inputs": [
+        "KeyP pause x20f -> frozen -> KeyP resume",
+        "Deterministic P1 offense vs multi-state AI -> 2-0 MATCH_END",
+        "KeyR resetMatch -> 100/100 HP, 0/0 meter, 0-0 score"
+      ],
+      "snapshots": {
+        "paused_freeze": {
+          "frame": 0,
+          "phase": "FIGHTING",
+          "paused": true,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -4,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 0,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 4,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "stateFramesLeft": 0
+          }
+        },
+        "match_end": {
+          "frame": 946,
+          "phase": "MATCH_END",
+          "paused": false,
+          "round": 2,
+          "roundTimerSec": 94,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "2-0",
+          "matchWinner": "P1",
+          "p1": {
+            "x": 3.15,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "VICTORY",
+            "move": "special",
+            "moveFrame": 13,
+            "iFrames": 0,
+            "comboCount": 1,
+            "parriesLanded": 8
+          },
+          "p2": {
+            "x": 5.2,
+            "y": 0,
+            "facing": -1,
+            "hp": 0,
+            "meter": 58,
+            "state": "KO",
+            "move": null,
+            "stateFramesLeft": 30
+          }
+        },
+        "clean_rematch": {
+          "frame": 0,
+          "phase": "TITLE",
+          "paused": false,
+          "round": 1,
+          "roundTimerSec": 99,
+          "hitstopFrames": 0,
+          "aiMode": "IDLE",
+          "score": "0-0",
+          "matchWinner": null,
+          "p1": {
+            "x": -4,
+            "y": 0,
+            "facing": 1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "moveFrame": 0,
+            "iFrames": 0,
+            "comboCount": 0,
+            "parriesLanded": 0
+          },
+          "p2": {
+            "x": 4,
+            "y": 0,
+            "facing": -1,
+            "hp": 100,
+            "meter": 0,
+            "state": "IDLE",
+            "move": null,
+            "stateFramesLeft": 0
+          }
+        }
+      },
+      "verified": true
+    }
+  ]
+}

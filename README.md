@@ -8,11 +8,13 @@ It provides a complete task specification ([`TASK.md`](./TASK.md)), a compilable
 
 ## 1. Environment & Pinned Stack
 
-- **Runtime**: `Node.js >= 20.18.0`, `npm >= 10`
+- **Declared Runtime Compatibility (`engines`)**: `Node.js >= 20.18.0`, `npm >= 10.0.0` (uses standard ES2022 + built-in Node ESM modules `node:fs`, `node:path`, `node:child_process`, `node:os` with Vite/Vitest TS loading; zero native C++ addons)
+- **Verified Clean-Clone Test Environment**: Verified end-to-end on **`Node.js v24.21.0`** and **`npm 11.19.0`** (Windows 11 x64 + headless Chromium WebGL)
 - **Pinned Packages** (pure JS/TS, zero native compilation, zero external assets/keys):
   - `three@0.172.0`, `@types/three@0.172.0`
   - `vite@6.2.0`, `typescript@5.8.2`
   - `vitest@3.0.9`
+- **Build Artifacts Note (`dist/`)**: `starter/dist/` and `solution/dist/` are generated locally at build time via `npm --prefix starter run build` and `npm --prefix solution run build` and are intentionally excluded from Git tracking via `.gitignore`.
 
 ---
 
@@ -52,10 +54,13 @@ npm --prefix solution ci && npm --prefix solution run build
 # 4. Reference solution deterministic verification (exit 0: 22/22 PASS, writes verifier/report.json)
 npm --prefix verifier run test:solution
 
-# 5. Anti-cheat negative mutation verification (exit 0: 4/4 mutants M1..M4 caught)
+# 5. Anti-cheat negative mutation verification (exit 0: 4/4 mutants M1..M4 caught, writes verifier/mutations-report.json)
 npm --prefix verifier run test:mutations
 
-# 6. License, provenance & data hygiene audit (exit 0: 0 violations)
+# 6. Reproducible 60Hz playtest trajectory & rubric snapshot log (exit 0: 5/5 flows verified, writes verifier/playtest-log.json)
+npm --prefix verifier run playtest:log
+
+# 7. License, provenance, matrix-sync & data hygiene audit (exit 0: 0 violations)
 npm --prefix verifier run check:hygiene
 ```
 

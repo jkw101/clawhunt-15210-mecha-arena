@@ -1,0 +1,46 @@
+{
+  "total_mutants": 4,
+  "caught_mutants": 4,
+  "passed": true,
+  "mutants": [
+    {
+      "id": "M1",
+      "name": "multi_hit_single_attack",
+      "description": "Bypass attackInstanceId single-hit guard so one swing hits across multiple active frames",
+      "caught": true,
+      "caught_by": [
+        "T-07",
+        "T-10",
+        "T-19"
+      ]
+    },
+    {
+      "id": "M2",
+      "name": "broken_parry_window",
+      "description": "Break 4f timed parry window boundary so sustained guard auto-parries unconditionally",
+      "caught": true,
+      "caught_by": [
+        "T-14",
+        "T-16"
+      ]
+    },
+    {
+      "id": "M3",
+      "name": "special_zero_meter",
+      "description": "Disable 100-meter requirement on Overdrive Special so it fires at 0 meter",
+      "caught": true,
+      "caught_by": [
+        "T-09"
+      ]
+    },
+    {
+      "id": "M4",
+      "name": "dirty_rematch_state",
+      "description": "Leak previous match HP and round score across resetMatch / rematch",
+      "caught": true,
+      "caught_by": [
+        "T-22"
+      ]
+    }
+  ]
+}
